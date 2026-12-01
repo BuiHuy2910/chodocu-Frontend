@@ -51,6 +51,11 @@ data class PostEditorErrors(
     val hasAny: Boolean
         get() = listOf(images, title, category, condition, price, originalPrice, university, pickupSpot)
             .any { it != null }
+
+    /** Thông báo lỗi đầu tiên theo thứ tự từ trên xuống để nhắc cụ thể cho người dùng. */
+    val firstMessage: String?
+        get() = listOfNotNull(images, title, category, condition, price, originalPrice, university, pickupSpot)
+            .firstOrNull()
 }
 
 /**
@@ -82,6 +87,8 @@ data class PostEditorUiState(
     val university: University? = null,
     val pickupSpot: String? = null,
     val errors: PostEditorErrors = PostEditorErrors(),
+    /** Tăng mỗi lần bấm đăng bị lỗi kiểm tra để màn hình tự cuộn lên đầu form. */
+    val validationAttempt: Int = 0,
     val isSubmitting: Boolean = false,
     /** Người dùng đã sửa gì đó chưa lưu (hỏi lại trước khi thoát). */
     val isDirty: Boolean = false,
@@ -291,7 +298,13 @@ class PostEditorViewModel(
         val university = state.university
         val pickupSpot = state.pickupSpot
         if (errors.hasAny || category == null || condition == null || university == null || pickupSpot == null) {
-            _uiState.update { it.copy(errors = errors, userMessage = "Vui lòng kiểm tra lại các mục được đánh dấu đỏ.") }
+            _uiState.update {
+                it.copy(
+                    errors = errors,
+                    validationAttempt = it.validationAttempt + 1,
+                    userMessage = errors.firstMessage ?: "Vui lòng kiểm tra lại các mục được đánh dấu đỏ.",
+                )
+            }
             return
         }
 

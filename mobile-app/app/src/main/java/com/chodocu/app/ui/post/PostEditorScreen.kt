@@ -104,6 +104,7 @@ private fun PostEditorContent(
     sheetActions: SheetActions,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
+    val scrollState = rememberScrollState()
     var openSheet by remember { mutableStateOf<EditorSheet?>(null) }
     var showDiscardDialog by remember { mutableStateOf(false) }
 
@@ -112,6 +113,9 @@ private fun PostEditorContent(
             snackbarHostState.showSnackbar(it)
             onUserMessageShown()
         }
+    }
+    LaunchedEffect(state.validationAttempt) {
+        if (state.validationAttempt > 0) scrollState.animateScrollTo(0)
     }
 
     // Đang soạn dở mà thoát: hỏi lại để tránh mất nội dung
@@ -156,7 +160,7 @@ private fun PostEditorContent(
                 modifier = contentModifier
                     .fillMaxSize()
                     .imePadding()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState)
                     .padding(Space.screen),
                 verticalArrangement = Arrangement.spacedBy(Space.md),
             ) {

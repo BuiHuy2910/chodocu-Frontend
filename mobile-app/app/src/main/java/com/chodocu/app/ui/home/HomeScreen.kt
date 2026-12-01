@@ -106,16 +106,18 @@ private fun HomeContent(state: HomeUiState, unreadNotifications: Int, actions: H
         },
     ) { padding ->
         Column(modifier = Modifier.padding(padding).consumeWindowInsets(padding)) {
-            HomeFilterBar(
-                state = state,
-                onCategorySelected = actions.onCategorySelected,
-                onUniversityClick = { showUniversitySheet = true },
-                onSortClick = { showSortSheet = true },
-                onClearFilters = actions.onClearFilters,
-            )
             // Đã có danh sách cũ mà đang tải theo bộ lọc mới: chỉ hiện thanh tiến trình mảnh
             if (state.isLoading && state.products.isNotEmpty()) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            val filterHeader: @Composable () -> Unit = {
+                HomeFilterBar(
+                    state = state,
+                    onCategorySelected = actions.onCategorySelected,
+                    onUniversityClick = { showUniversitySheet = true },
+                    onSortClick = { showSortSheet = true },
+                    onClearFilters = actions.onClearFilters,
+                )
             }
             PullToRefreshBox(
                 isRefreshing = state.isRefreshing,
@@ -123,9 +125,18 @@ private fun HomeContent(state: HomeUiState, unreadNotifications: Int, actions: H
                 modifier = Modifier.fillMaxSize(),
             ) {
                 when {
-                    state.isLoading && state.products.isEmpty() -> ProductGridPlaceholder()
-                    state.errorMessage != null -> ErrorView(message = state.errorMessage, onRetry = actions.onRetry)
-                    state.products.isEmpty() -> HomeEmptyState(hasFilters = state.hasFilters, onClearFilters = actions.onClearFilters)
+                    state.isLoading && state.products.isEmpty() -> Column(modifier = Modifier.fillMaxSize()) {
+                        filterHeader()
+                        ProductGridPlaceholder()
+                    }
+                    state.errorMessage != null -> Column(modifier = Modifier.fillMaxSize()) {
+                        filterHeader()
+                        ErrorView(message = state.errorMessage, onRetry = actions.onRetry)
+                    }
+                    state.products.isEmpty() -> Column(modifier = Modifier.fillMaxSize()) {
+                        filterHeader()
+                        HomeEmptyState(hasFilters = state.hasFilters, onClearFilters = actions.onClearFilters)
+                    }
                     else -> ProductGrid(
                         products = state.products,
                         gridState = gridState,
@@ -134,6 +145,7 @@ private fun HomeContent(state: HomeUiState, unreadNotifications: Int, actions: H
                         loadMoreError = state.loadMoreError,
                         onLoadMore = actions.onLoadMore,
                         onOpenProduct = actions.onOpenProduct,
+                        header = filterHeader,
                     )
                 }
             }

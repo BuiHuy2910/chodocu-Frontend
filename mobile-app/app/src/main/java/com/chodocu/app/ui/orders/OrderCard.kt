@@ -37,6 +37,7 @@ import com.chodocu.app.core.formatRelativeTime
 import com.chodocu.app.core.formatVnd
 import com.chodocu.app.data.model.Order
 import com.chodocu.app.data.model.OrderStatus
+import com.chodocu.app.data.model.PaymentMethod
 import com.chodocu.app.ui.components.InfoRow
 import com.chodocu.app.ui.components.InlineBanner
 import com.chodocu.app.ui.components.OrderAction
@@ -188,6 +189,15 @@ internal fun OrderCard(
         }
 
         OrderNotes(order = order)
+
+        // Giải thích rõ trạng thái Escrow cho người bán khi đơn thanh toán bằng Ví đã chốt hẹn
+        if (!isBuyer && order.paymentMethod == PaymentMethod.WALLET && order.status == OrderStatus.ACCEPTED) {
+            InlineBanner(
+                title = "Đang tạm giữ tiền (Escrow)",
+                text = "Tiền mua hàng đang được giữ an toàn. Khi người mua gặp mặt, kiểm tra hàng và bấm xác nhận đã nhận hàng, tiền sẽ tự động cộng vào ví bạn.",
+                tone = StatusTone.INFO,
+            )
+        }
 
         if (order.status == OrderStatus.COMPLETED && order.completedAt != null) {
             Text(

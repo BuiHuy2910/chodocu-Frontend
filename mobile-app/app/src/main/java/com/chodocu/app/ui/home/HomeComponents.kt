@@ -1,11 +1,11 @@
 package com.chodocu.app.ui.home
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -141,7 +142,10 @@ internal fun HomeFilterBar(
                 }
             }
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = Space.screen, end = Space.xs),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = Space.screen, vertical = Space.xxs),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.xs),
             ) {
@@ -157,7 +161,6 @@ internal fun HomeFilterBar(
                     onClick = onSortClick,
                     leadingIcon = Icons.AutoMirrored.Outlined.Sort,
                 )
-                Spacer(Modifier.weight(1f))
                 if (state.hasFilters) {
                     TextButton(onClick = onClearFilters) { Text("Xóa lọc", style = MaterialTheme.typography.labelLarge) }
                 }
@@ -177,6 +180,7 @@ internal fun ProductGrid(
     loadMoreError: String?,
     onLoadMore: () -> Unit,
     onOpenProduct: (Long) -> Unit,
+    header: (@Composable () -> Unit)? = null,
 ) {
     // Chỉ kích hoạt tải thêm khi người dùng thật sự cuộn gần cuối danh sách (cách 4 item trở xuống)
     val shouldLoadMore by remember(hasMore, isLoadingMore, loadMoreError) {
@@ -197,13 +201,25 @@ internal fun ProductGrid(
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         state = gridState,
-        contentPadding = PaddingValues(Space.screen),
+        contentPadding = PaddingValues(bottom = Space.screen),
         horizontalArrangement = Arrangement.spacedBy(Space.sm),
         verticalArrangement = Arrangement.spacedBy(Space.sm),
         modifier = Modifier.fillMaxSize(),
     ) {
-        items(products, key = { it.id }) { product ->
-            ProductGridCard(product = product, onClick = { onOpenProduct(product.id) })
+        if (header != null) {
+            item(key = "home-filter-header", span = { GridItemSpan(maxLineSpan) }) {
+                header()
+            }
+        }
+        items(products.size, key = { products[it].id }) { index ->
+            val product = products[index]
+            val startPad = if (index % 2 == 0) Space.screen else 0.dp
+            val endPad = if (index % 2 == 1) Space.screen else 0.dp
+            ProductGridCard(
+                product = product,
+                onClick = { onOpenProduct(product.id) },
+                modifier = Modifier.padding(start = startPad, end = endPad),
+            )
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
             GridFooter(

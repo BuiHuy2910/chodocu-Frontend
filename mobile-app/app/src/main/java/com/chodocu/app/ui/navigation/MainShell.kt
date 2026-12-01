@@ -98,7 +98,7 @@ fun MainShell(
     val context = LocalContext.current
     val container = LocalAppContainer.current
     val navController = rememberNavController()
-    val shellViewModel = appViewModel(key = "shell-$userId") { _ -> MainShellViewModel(chat, notifications) }
+    val shellViewModel = appViewModel(key = "shell-$userId") { _ -> MainShellViewModel(chat, notifications, orders) }
     val badges by shellViewModel.badges.collectAsStateWithLifecycle()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
@@ -169,6 +169,7 @@ fun MainShell(
                 AppBottomBar(
                     currentDestination = currentDestination,
                     unreadMessages = badges.unreadMessages,
+                    pendingOrders = badges.pendingSales,
                     onTabClick = { tab -> navController.navigateToTab(tab.navigateRoute) },
                     onPostClick = { navController.navigate(Routes.POST_NEW) },
                 )
@@ -196,6 +197,7 @@ internal fun NavHostController.navigateToTab(route: String) {
 private fun AppBottomBar(
     currentDestination: NavDestination?,
     unreadMessages: Int,
+    pendingOrders: Int,
     onTabClick: (BottomTab) -> Unit,
     onPostClick: () -> Unit,
 ) {
@@ -220,7 +222,14 @@ private fun AppBottomBar(
                 label = { Text("Đăng tin", style = MaterialTheme.typography.labelSmall) },
                 colors = navItemColors(),
             )
-            rightTabs.forEach { tab -> TabItem(tab, currentDestination, badgeCount = 0, onTabClick) }
+            rightTabs.forEach { tab ->
+                TabItem(
+                    tab = tab,
+                    currentDestination = currentDestination,
+                    badgeCount = if (tab.routePattern == Routes.ORDERS) pendingOrders else 0,
+                    onTabClick = onTabClick,
+                )
+            }
         }
     }
 }

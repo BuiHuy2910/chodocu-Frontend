@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,13 +48,17 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -83,10 +88,12 @@ import com.chodocu.app.ui.components.StatusChip
 import com.chodocu.app.ui.components.StatusTone
 import com.chodocu.app.ui.components.hairlineBorder
 import com.chodocu.app.ui.components.rememberSingleImagePicker
+import com.chodocu.app.ui.components.saveImageUrlToGallery
 import com.chodocu.app.ui.theme.AppColors
 import com.chodocu.app.ui.theme.Radius
 import com.chodocu.app.ui.theme.Sizes
 import com.chodocu.app.ui.theme.Space
+import kotlinx.coroutines.launch
 
 private val QUICK_AMOUNTS = listOf(20_000L, 50_000L, 100_000L, 200_000L, 500_000L)
 
@@ -157,9 +164,25 @@ fun WalletScreen(onBack: () -> Unit) {
     }
 
     state.activeDeposit?.let { deposit ->
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        var isSavingQr by remember(deposit.id) { mutableStateOf(false) }
         VietQrDepositSheet(
             deposit = deposit,
             isConfirming = state.isConfirmingTransfer,
+            isSavingQr = isSavingQr,
+            onSaveQr = {
+                if (isSavingQr) return@VietQrDepositSheet
+                isSavingQr = true
+                scope.launch {
+                    val ok = context.saveImageUrlToGallery(deposit.qrUrl, "VietQR_${deposit.depositCode}")
+                    isSavingQr = false
+                    viewModel.showMessage(
+                        if (ok) "Đã lưu ảnh VietQR vào Thư viện ảnh. Mở app ngân hàng để quét từ thư viện nhé!"
+                        else "Không lưu được ảnh QR. Bạn có thể chụp màn hình hoặc sao chép thông tin chuyển khoản.",
+                    )
+                }
+            },
             onCopy = copyText,
             onConfirmWithoutProof = { viewModel.confirmTransferred(null) },
             onConfirmWithProof = { uri -> viewModel.confirmTransferred(uri) },
@@ -475,6 +498,8 @@ private fun TopUpAmountSheet(
 private fun VietQrDepositSheet(
     deposit: WalletDeposit,
     isConfirming: Boolean,
+    isSavingQr: Boolean,
+    onSaveQr: () -> Unit,
     onCopy: (label: String, value: String) -> Unit,
     onConfirmWithoutProof: () -> Unit,
     onConfirmWithProof: (android.net.Uri) -> Unit,
@@ -513,21 +538,29 @@ private fun VietQrDepositSheet(
                 )
             }
 
-            // Ảnh mã VietQR động từ img.vietqr.io
-            Box(
+            // Ảnh mã VietQR động từ img.vietqr.io + nút Lưu ảnh QR (tiện quét trên cùng 1 điện thoại)
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(Radius.card))
                     .background(Color.White)
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(Radius.card))
                     .padding(Space.sm),
-                contentAlignment = Alignment.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Space.xs),
             ) {
                 AsyncImage(
                     model = deposit.qrUrl,
                     contentDescription = "Mã VietQR nạp tiền ${deposit.depositCode}",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxWidth(0.82f).aspectRatio(0.85f),
+                )
+                SecondaryButton(
+                    text = "Lưu ảnh QR vào thư viện",
+                    onClick = onSaveQr,
+                    loading = isSavingQr,
+                    icon = Icons.Outlined.Download,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
 

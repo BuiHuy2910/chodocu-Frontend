@@ -27,12 +27,10 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.chodocu.app.core.formatPrice
 import com.chodocu.app.core.formatRelativeTime
-import com.chodocu.app.core.formatVnd
 import com.chodocu.app.data.model.Product
 import com.chodocu.app.data.model.ProductStatus
 import com.chodocu.app.ui.theme.AppColors
@@ -104,19 +102,22 @@ fun ProductGridCard(
         }
         Column(
             modifier = Modifier.padding(Space.sm),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(Space.xxs)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xxs)) {
                 PriceText(price = product.price, isFree = product.isFree, modifier = Modifier.weight(1f, fill = false))
-                val original = product.originalPrice
-                if (!product.isFree && original != null && original > product.price) {
-                    Text(
-                        text = formatVnd(original),
-                        style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.LineThrough),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                if (!product.isFree) {
+                    product.discountPercent?.let { pct ->
+                        Text(
+                            text = "-$pct%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BrandOrange,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(Radius.chip))
+                                .background(BrandOrange.copy(alpha = 0.12f))
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                        )
+                    }
                 }
             }
             Text(
