@@ -11,6 +11,7 @@ import com.chodocu.app.data.repository.OrderRepository
 import com.chodocu.app.data.repository.ProductRepository
 import com.chodocu.app.data.repository.Repositories
 import com.chodocu.app.data.repository.UploadRepository
+import com.chodocu.app.data.repository.WalletRepository
 import com.chodocu.app.data.session.SessionManager
 import com.chodocu.app.data.supabase.createSupabaseRepositories
 import com.chodocu.app.data.upload.ImageCompressor
@@ -43,4 +44,5 @@ class AppContainer(context: Context) {
     val chat: ChatRepository = repositories.chat
     val notifications: NotificationRepository = repositories.notifications
     val uploads: UploadRepository = repositories.uploads
+    val wallet: WalletRepository = repositories.wallet
 }

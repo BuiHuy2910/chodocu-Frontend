@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.chodocu.app.core.formatMeetupTime
 import com.chodocu.app.data.model.Order
 import com.chodocu.app.data.model.OrderStatus
+import com.chodocu.app.data.model.PaymentMethod
 import com.chodocu.app.data.repository.OrderRepository
 import com.chodocu.app.ui.theme.Space
 
@@ -40,7 +41,12 @@ fun Order.availableActions(myUserId: Long): List<OrderAction> {
     val isBuyer = isBuyer(myUserId)
     return when (status) {
         OrderStatus.PENDING -> if (isBuyer) listOf(OrderAction.CANCEL) else listOf(OrderAction.ACCEPT, OrderAction.DECLINE)
-        OrderStatus.ACCEPTED -> listOf(OrderAction.COMPLETE, OrderAction.CANCEL, OrderAction.DISPUTE)
+        OrderStatus.ACCEPTED -> if (paymentMethod == PaymentMethod.WALLET && !isBuyer) {
+            // An toàn Escrow: đơn trả bằng Ví chỉ người mua mới được xác nhận đã nhận hàng để giải ngân
+            listOf(OrderAction.CANCEL, OrderAction.DISPUTE)
+        } else {
+            listOf(OrderAction.COMPLETE, OrderAction.CANCEL, OrderAction.DISPUTE)
+        }
         OrderStatus.DISPUTED -> listOf(OrderAction.CANCEL)
         OrderStatus.COMPLETED, OrderStatus.REJECTED, OrderStatus.CANCELLED -> emptyList()
     }
@@ -144,7 +150,7 @@ private fun OrderOverflowMenu(order: Order, actions: List<OrderAction>, enabled:
 fun OrderAction.label(order: Order): String = when (this) {
     OrderAction.ACCEPT -> "Chấp nhận"
     OrderAction.DECLINE -> "Từ chối"
-    OrderAction.COMPLETE -> "Đã giao dịch xong"
+    OrderAction.COMPLETE -> if (order.paymentMethod == PaymentMethod.WALLET) "Đã nhận hàng & giải ngân" else "Đã giao dịch xong"
     OrderAction.DISPUTE -> "Khiếu nại"
     OrderAction.CANCEL -> when (order.status) {
         OrderStatus.PENDING -> "Hủy yêu cầu"

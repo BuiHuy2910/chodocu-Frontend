@@ -21,6 +21,7 @@ import com.chodocu.app.ui.profile.EditProfileScreen
 import com.chodocu.app.ui.profile.FavoritesScreen
 import com.chodocu.app.ui.profile.MyPostsScreen
 import com.chodocu.app.ui.profile.ProfileScreen
+import com.chodocu.app.ui.wallet.WalletScreen
 
 /** Bản đồ điều hướng của khung chính: khai báo mọi màn hình và cách chuyển giữa chúng. */
 @Composable
@@ -35,6 +36,7 @@ fun MainNavHost(
         navController.navigate(Routes.chatThread(partnerId, productId, partnerName)) { launchSingleTop = true }
     }
     val openOrders: (OrderRole) -> Unit = { role -> navController.openOrdersTab(role) }
+    val openWallet: () -> Unit = { navController.navigate(Routes.WALLET) { launchSingleTop = true } }
     val editProduct: (Long) -> Unit = { id -> navController.navigate(Routes.postEdit(id)) }
     val back: () -> Unit = { navController.popBackStack() }
 
@@ -63,6 +65,7 @@ fun MainNavHost(
         }
         composable(Routes.PROFILE) {
             ProfileScreen(
+                onOpenWallet = openWallet,
                 onOpenMyPosts = { navController.navigate(Routes.MY_POSTS) },
                 onOpenFavorites = { navController.navigate(Routes.FAVORITES) },
                 onOpenOrders = openOrders,
@@ -82,6 +85,7 @@ fun MainNavHost(
                 onOpenChat = { partnerId, productId, partnerName -> openChat(partnerId, productId, partnerName) },
                 onEditProduct = editProduct,
                 onOpenOrders = openOrders,
+                onOpenWallet = openWallet,
             )
         }
         composable(
@@ -158,6 +162,9 @@ fun MainNavHost(
                 onOpenMyPosts = { navController.navigate(Routes.MY_POSTS) },
                 onOpenOrders = openOrders,
             )
+        }
+        composable(Routes.WALLET) {
+            WalletScreen(onBack = back)
         }
     }
 }

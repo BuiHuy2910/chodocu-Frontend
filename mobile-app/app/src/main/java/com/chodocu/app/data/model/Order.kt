@@ -56,6 +56,8 @@ data class Order(
     val platformFeeAmount: Long?,
     val finalSellerAmount: Long?,
     val finalBuyerAmount: Long?,
+    val paymentMethod: PaymentMethod = PaymentMethod.CASH,
+    val paymentStatus: String? = null,
     val createdAt: Instant?,
     val completedAt: Instant?,
 ) {
@@ -72,6 +74,7 @@ data class OrderInput(
     val meetupLocation: String,
     val meetupTime: LocalDateTime,
     val note: String?,
+    val paymentMethod: PaymentMethod = PaymentMethod.CASH,
 )
 
 /** Xem trước phí sàn trước khi đặt mua. */

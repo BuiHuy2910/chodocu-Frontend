@@ -138,6 +138,25 @@ interface BackendApi {
     @DELETE("notifications/device-token")
     suspend fun unregisterDeviceToken(@Query("token") token: String): Response<JsonObject>
 
+    // ---- Ví tiền & Nạp tiền VietQR ----
+    @GET("wallet")
+    suspend fun wallet(): Response<JsonObject>
+
+    @POST("wallet/deposits")
+    suspend fun createDeposit(@Body body: JsonObject): Response<JsonObject>
+
+    @GET("wallet/deposits")
+    suspend fun myDeposits(): Response<JsonObject>
+
+    @PUT("wallet/deposits/{id}/confirm-transfer")
+    suspend fun confirmDepositTransfer(
+        @Path("id") depositId: Long,
+        @Body body: JsonObject,
+    ): Response<JsonObject>
+
+    @GET("wallet/transactions")
+    suspend fun walletTransactions(): Response<JsonObject>
+
     // ---- Ảnh ----
     @Multipart
     @POST("upload")

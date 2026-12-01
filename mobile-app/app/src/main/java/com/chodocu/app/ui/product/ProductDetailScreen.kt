@@ -53,8 +53,9 @@ fun ProductDetailScreen(
     onOpenChat: (partnerId: Long, productId: Long, partnerName: String) -> Unit,
     onEditProduct: (Long) -> Unit,
     onOpenOrders: (OrderRole) -> Unit,
+    onOpenWallet: () -> Unit,
 ) {
-    val viewModel = appViewModel { handle -> ProductDetailViewModel(products, orders, catalog, session, handle) }
+    val viewModel = appViewModel { handle -> ProductDetailViewModel(products, orders, catalog, wallet, session, handle) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     RefreshOnResume { viewModel.onResume() }
@@ -91,6 +92,8 @@ fun ProductDetailScreen(
                 onLocationSelected = viewModel::onMeetupLocationSelected,
                 onTimeSelected = viewModel::onMeetupTimeSelected,
                 onNoteChange = viewModel::onNoteChange,
+                onPaymentMethodSelected = viewModel::onPaymentMethodSelected,
+                onOpenWallet = onOpenWallet,
                 onSubmit = viewModel::submitOrder,
                 onDismiss = viewModel::closeOrderForm,
             )

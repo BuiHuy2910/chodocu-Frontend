@@ -32,6 +32,9 @@ import com.chodocu.app.data.model.SendMessageInput
 import com.chodocu.app.data.model.University
 import com.chodocu.app.data.model.UploadFolder
 import com.chodocu.app.data.model.User
+import com.chodocu.app.data.model.WalletDeposit
+import com.chodocu.app.data.model.WalletSummary
+import com.chodocu.app.data.model.WalletTransaction
 import com.chodocu.app.data.repository.AuthRepository
 import com.chodocu.app.data.repository.CatalogRepository
 import com.chodocu.app.data.repository.ChatRepository
@@ -40,6 +43,7 @@ import com.chodocu.app.data.repository.OrderRepository
 import com.chodocu.app.data.repository.ProductRepository
 import com.chodocu.app.data.repository.Repositories
 import com.chodocu.app.data.repository.UploadRepository
+import com.chodocu.app.data.repository.WalletRepository
 import com.chodocu.app.data.session.SessionManager
 import com.chodocu.app.data.supabase.SupabaseClient
 import com.chodocu.app.data.supabase.toCategory as toSupabaseCategory
@@ -71,6 +75,7 @@ fun createBackendRepositories(
         chat = BackendChatRepository(client),
         notifications = BackendNotificationRepository(client),
         uploads = BackendUploadRepository(client, compressor),
+        wallet = BackendWalletRepository(client),
     )
 }
 
@@ -269,6 +274,7 @@ private class BackendOrderRepository(private val client: BackendClient) : OrderR
             "meetupLocation" to input.meetupLocation,
             "meetupTime" to input.meetupTime.toMeetupString(),
             "buyerNote" to input.note?.trim()?.ifEmpty { null },
+            "paymentMethod" to input.paymentMethod.name,
         )
         return client.callObject { placeOrder(body) }.toOrder()
     }
@@ -371,4 +377,27 @@ private class BackendUploadRepository(
         client.callObject { upload(part, folder.path) }.stringOrNull("url")
             ?: throw ApiException("Không tải được ảnh lên. Vui lòng thử lại.", ApiException.Kind.SERVER)
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Ví tiền & Nạp tiền VietQR
+// ---------------------------------------------------------------------------------------------
+private class BackendWalletRepository(private val client: BackendClient) : WalletRepository {
+
+    override suspend fun getMyWallet(): WalletSummary =
+        client.callObject { wallet() }.toWalletSummary()
+
+    override suspend fun createDeposit(amount: Long): WalletDeposit =
+        client.callObject { createDeposit(client.body("amount" to amount)) }.toWalletDeposit()
+
+    override suspend fun getMyDeposits(): List<WalletDeposit> =
+        client.callList { myDeposits() }.map { it.toWalletDeposit() }
+
+    override suspend fun confirmTransferred(depositId: Long, proofImageUrl: String?): WalletDeposit =
+        client.callObject {
+            confirmDepositTransfer(depositId, client.body("proofImageUrl" to proofImageUrl))
+        }.toWalletDeposit()
+
+    override suspend fun getMyTransactions(): List<WalletTransaction> =
+        client.callList { walletTransactions() }.map { it.toWalletTransaction() }
 }

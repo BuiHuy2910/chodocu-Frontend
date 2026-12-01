@@ -21,6 +21,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Home
@@ -56,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chodocu.app.BuildConfig
+import com.chodocu.app.core.formatVnd
 import com.chodocu.app.data.model.OrderRole
 import com.chodocu.app.data.model.User
 import com.chodocu.app.di.appViewModel
@@ -80,6 +83,7 @@ import java.util.Locale
 /** Tab "Tài khoản": hồ sơ, lối tắt tới tin đăng / đơn hàng, cài đặt tài khoản và đăng xuất. */
 @Composable
 fun ProfileScreen(
+    onOpenWallet: () -> Unit,
     onOpenMyPosts: () -> Unit,
     onOpenFavorites: () -> Unit,
     onOpenOrders: (OrderRole) -> Unit,
@@ -87,7 +91,7 @@ fun ProfileScreen(
     onEditProfile: () -> Unit,
     onChangePassword: () -> Unit,
 ) {
-    val viewModel = appViewModel { _ -> ProfileViewModel(auth, products, uploads, session) }
+    val viewModel = appViewModel { _ -> ProfileViewModel(auth, products, uploads, wallet, session) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     RefreshOnResume { viewModel.refresh() }
 
@@ -125,6 +129,11 @@ fun ProfileScreen(
                 onAvatarClick = { showAvatarSheet = true },
             )
             ProfileStats(user = user, sellingCount = state.sellingCount)
+            WalletShortcutCard(
+                balance = state.walletBalance,
+                lockedBalance = state.walletLockedBalance,
+                onClick = onOpenWallet,
+            )
             MenuSection(title = "Mua bán") {
                 MenuRow(Icons.Outlined.Inventory, "Tin đăng của tôi", "Đang bán, chờ duyệt, đã bán", onClick = onOpenMyPosts)
                 MenuRow(Icons.Outlined.FavoriteBorder, "Món đồ đã lưu", null, onClick = onOpenFavorites)
@@ -292,6 +301,71 @@ private fun StatCell(value: String, label: String, modifier: Modifier = Modifier
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(text = value, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
         Text(text = label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Thẻ Ví tiền nổi bật trên màn Tài khoản — bấm để xem chi tiết ví & nạp tiền VietQR. */
+@Composable
+private fun WalletShortcutCard(
+    balance: Long?,
+    lockedBalance: Long,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radius.card))
+            .background(MaterialTheme.colorScheme.primary)
+            .clickable(onClick = onClick)
+            .padding(Space.md),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.sm),
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.AccountBalanceWallet,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(28.dp),
+        )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = "Ví của tôi",
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White.copy(alpha = 0.85f),
+            )
+            Text(
+                text = balance?.let(::formatVnd) ?: "—",
+                style = MaterialTheme.typography.titleLarge,
+                color = Color.White,
+            )
+            if (lockedBalance > 0L) {
+                Text(
+                    text = "Tạm giữ Escrow: ${formatVnd(lockedBalance)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.8f),
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(Radius.pill))
+                .background(Color.White)
+                .padding(horizontal = Space.sm, vertical = Space.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Add,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(Sizes.iconSmall),
+            )
+            Text(
+                text = "Nạp tiền",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
     }
 }
 

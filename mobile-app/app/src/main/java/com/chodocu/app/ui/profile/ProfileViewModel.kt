@@ -11,6 +11,7 @@ import com.chodocu.app.data.model.User
 import com.chodocu.app.data.repository.AuthRepository
 import com.chodocu.app.data.repository.ProductRepository
 import com.chodocu.app.data.repository.UploadRepository
+import com.chodocu.app.data.repository.WalletRepository
 import com.chodocu.app.data.session.SessionManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +24,8 @@ data class ProfileUiState(
     val user: User? = null,
     /** Số tin đang bán (null = chưa tải xong). */
     val sellingCount: Int? = null,
+    val walletBalance: Long? = null,
+    val walletLockedBalance: Long = 0L,
     val isAvatarBusy: Boolean = false,
     val isLoggingOut: Boolean = false,
     val userMessage: String? = null,
@@ -33,6 +36,7 @@ class ProfileViewModel(
     private val auth: AuthRepository,
     private val products: ProductRepository,
     private val uploads: UploadRepository,
+    private val wallet: WalletRepository,
     session: SessionManager,
 ) : ViewModel() {
 
@@ -53,6 +57,13 @@ class ProfileViewModel(
         viewModelScope.launch {
             safeCall { products.getMyProducts() }.onSuccess { list ->
                 _uiState.update { state -> state.copy(sellingCount = list.count { it.status == ProductStatus.APPROVED }) }
+            }
+        }
+        viewModelScope.launch {
+            safeCall { wallet.getMyWallet() }.onSuccess { w ->
+                _uiState.update { state ->
+                    state.copy(walletBalance = w.balance, walletLockedBalance = w.lockedBalance)
+                }
             }
         }
     }

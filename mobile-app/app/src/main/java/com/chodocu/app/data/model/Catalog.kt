@@ -29,4 +29,5 @@ enum class UploadFolder(val path: String) {
     PRODUCTS("products"),
     AVATARS("avatars"),
     CHAT("chat"),
+    RECEIPTS("receipts"),
 }

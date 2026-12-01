@@ -163,6 +163,16 @@ internal fun OrderCard(
                 label = "Thời gian",
                 value = order.meetupTime?.let(::formatMeetupTime) ?: order.meetupTimeRaw ?: "Chưa có",
             )
+            InfoRow(
+                icon = null,
+                label = "Thanh toán",
+                value = order.paymentMethod.shortLabel + when (order.paymentStatus) {
+                    "ESCROW_LOCKED" -> " · Đang tạm giữ"
+                    "REFUNDED" -> " · Đã hoàn ví"
+                    "COMPLETED" -> " · Đã thanh toán"
+                    else -> ""
+                },
+            )
             order.platformFeeAmount?.takeIf { it > 0 }?.let { fee ->
                 InfoRow(icon = null, label = "Phí nền tảng", value = formatVnd(fee))
                 val total = if (isBuyer) order.finalBuyerAmount else order.finalSellerAmount

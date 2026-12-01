@@ -9,4 +9,5 @@ data class Repositories(
     val chat: ChatRepository,
     val notifications: NotificationRepository,
     val uploads: UploadRepository,
+    val wallet: WalletRepository,
 )

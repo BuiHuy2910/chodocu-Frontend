@@ -148,6 +148,9 @@ fun MainShell(
                     restoreState = false
                 }
             }
+            target.type.startsWith("WALLET_") -> {
+                navController.navigate(Routes.WALLET) { launchSingleTop = true }
+            }
             else -> {
                 navController.navigate(Routes.NOTIFICATIONS) { launchSingleTop = true }
             }

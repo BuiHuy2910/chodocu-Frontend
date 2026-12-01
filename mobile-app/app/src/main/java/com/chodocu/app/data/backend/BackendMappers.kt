@@ -9,6 +9,7 @@ import com.chodocu.app.data.common.int
 import com.chodocu.app.data.common.long
 import com.chodocu.app.data.common.longOrNull
 import com.chodocu.app.data.common.objectOrNull
+import com.chodocu.app.data.common.objects
 import com.chodocu.app.data.common.string
 import com.chodocu.app.data.common.stringOrNull
 import com.chodocu.app.data.common.strings
@@ -16,10 +17,12 @@ import com.chodocu.app.data.model.AppNotification
 import com.chodocu.app.data.model.Category
 import com.chodocu.app.data.model.ChatMessage
 import com.chodocu.app.data.model.Conversation
+import com.chodocu.app.data.model.DepositStatus
 import com.chodocu.app.data.model.FeePreview
 import com.chodocu.app.data.model.MessageType
 import com.chodocu.app.data.model.Order
 import com.chodocu.app.data.model.OrderStatus
+import com.chodocu.app.data.model.PaymentMethod
 import com.chodocu.app.data.model.Product
 import com.chodocu.app.data.model.ProductCondition
 import com.chodocu.app.data.model.ProductStatus
@@ -27,6 +30,10 @@ import com.chodocu.app.data.model.University
 import com.chodocu.app.data.model.User
 import com.chodocu.app.data.model.UserRole
 import com.chodocu.app.data.model.UserSummary
+import com.chodocu.app.data.model.WalletDeposit
+import com.chodocu.app.data.model.WalletSummary
+import com.chodocu.app.data.model.WalletTransaction
+import com.chodocu.app.data.model.WalletTxType
 import com.google.gson.JsonObject
 
 /*
@@ -126,6 +133,8 @@ internal fun JsonObject.toOrder(): Order {
         platformFeeAmount = longOrNull("platformFeeAmount"),
         finalSellerAmount = longOrNull("finalSellerAmount"),
         finalBuyerAmount = longOrNull("finalBuyerAmount"),
+        paymentMethod = PaymentMethod.fromApi(stringOrNull("paymentMethod")),
+        paymentStatus = stringOrNull("paymentStatus"),
         createdAt = parseServerInstant(stringOrNull("createdAtIso")),
         completedAt = parseServerInstant(stringOrNull("completedAtIso")),
     )
@@ -178,5 +187,46 @@ internal fun JsonObject.toNotification() = AppNotification(
     message = string("message"),
     referenceId = longOrNull("referenceId"),
     isRead = boolean("isRead"),
+    createdAt = parseServerInstant(stringOrNull("createdAtIso")),
+)
+
+internal fun JsonObject.toWalletSummary() = WalletSummary(
+    balance = long("balance"),
+    lockedBalance = long("lockedBalance"),
+    bankCode = stringOrNull("bankCode") ?: "MB",
+    bankName = stringOrNull("bankName") ?: "MB Bank",
+    accountNo = stringOrNull("accountNo") ?: "8603042005",
+    accountName = stringOrNull("accountName") ?: "HOANG LONG NGU",
+    pendingDeposits = array("pendingDeposits").objects().map { it.toWalletDeposit() },
+    recentTransactions = array("recentTransactions").objects().map { it.toWalletTransaction() },
+)
+
+internal fun JsonObject.toWalletDeposit() = WalletDeposit(
+    id = long("id"),
+    depositCode = string("depositCode"),
+    amount = long("amount"),
+    bankCode = stringOrNull("bankCode") ?: "MB",
+    bankName = stringOrNull("bankName") ?: "MB Bank",
+    accountNo = stringOrNull("accountNo") ?: "8603042005",
+    accountName = stringOrNull("accountName") ?: "HOANG LONG NGU",
+    transferContent = string("transferContent"),
+    qrUrl = string("qrUrl"),
+    proofImageUrl = stringOrNull("proofImageUrl"),
+    status = DepositStatus.fromApi(stringOrNull("status")),
+    adminNote = stringOrNull("adminNote"),
+    userConfirmedAt = stringOrNull("userConfirmedAt"),
+    createdAt = parseServerInstant(stringOrNull("createdAtIso")),
+    expiresAt = parseServerInstant(stringOrNull("expiresAtIso")),
+)
+
+internal fun JsonObject.toWalletTransaction() = WalletTransaction(
+    id = long("id"),
+    type = WalletTxType.fromApi(stringOrNull("type")),
+    amount = long("amount"),
+    balanceBefore = long("balanceBefore"),
+    balanceAfter = long("balanceAfter"),
+    referenceType = stringOrNull("referenceType"),
+    referenceId = longOrNull("referenceId"),
+    description = stringOrNull("description"),
     createdAt = parseServerInstant(stringOrNull("createdAtIso")),
 )

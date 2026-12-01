@@ -8,12 +8,14 @@ import com.chodocu.app.data.common.toUserMessage
 import com.chodocu.app.data.model.FeePreview
 import com.chodocu.app.data.model.Order
 import com.chodocu.app.data.model.OrderInput
+import com.chodocu.app.data.model.PaymentMethod
 import com.chodocu.app.data.model.Product
 import com.chodocu.app.data.model.ProductStatus
 import com.chodocu.app.data.model.ReportReason
 import com.chodocu.app.data.repository.CatalogRepository
 import com.chodocu.app.data.repository.OrderRepository
 import com.chodocu.app.data.repository.ProductRepository
+import com.chodocu.app.data.repository.WalletRepository
 import com.chodocu.app.data.session.SessionManager
 import com.chodocu.app.ui.navigation.NavArgs
 import kotlinx.coroutines.Job
@@ -34,6 +36,8 @@ data class OrderForm(
     val meetupLocation: String? = null,
     val meetupTime: LocalDateTime? = null,
     val note: String = "",
+    val paymentMethod: PaymentMethod = PaymentMethod.CASH,
+    val walletBalance: Long? = null,
     val priceError: String? = null,
     val locationError: String? = null,
     val timeError: String? = null,
@@ -68,6 +72,7 @@ class ProductDetailViewModel(
     private val products: ProductRepository,
     private val orders: OrderRepository,
     private val catalog: CatalogRepository,
+    private val wallet: WalletRepository,
     session: SessionManager,
     handle: SavedStateHandle,
 ) : ViewModel() {
@@ -85,9 +90,10 @@ class ProductDetailViewModel(
 
     fun retry() = load(showLoading = true)
 
-    /** Quay lại màn hình (ví dụ sau khi sửa tin): chủ tin cần thấy dữ liệu mới nhất. */
+    /** Quay lại màn hình (sau khi sửa tin, nạp ví hoặc thao tác đơn): cập nhật dữ liệu mới nhất. */
     fun onResume() {
-        if (_uiState.value.isOwner) load(showLoading = false)
+        if (!_uiState.value.isLoading) load(showLoading = false)
+        if (_uiState.value.orderForm != null) loadWalletBalance()
     }
 
     private fun load(showLoading: Boolean) {
@@ -167,7 +173,17 @@ class ProductDetailViewModel(
         val price = if (product.isFree) "0" else product.price.toString()
         _uiState.update { it.copy(orderForm = OrderForm(offeredPrice = price)) }
         loadFee(price)
+        if (!product.isFree) loadWalletBalance()
     }
+
+    private fun loadWalletBalance() {
+        viewModelScope.launch {
+            safeCall { wallet.getMyWallet() }
+                .onSuccess { w -> updateForm { it.copy(walletBalance = w.balance) } }
+        }
+    }
+
+    fun onPaymentMethodSelected(method: PaymentMethod) = updateForm { it.copy(paymentMethod = method) }
 
     fun closeOrderForm() {
         feeJob?.cancel()
@@ -221,12 +237,14 @@ class ProductDetailViewModel(
             return
         }
 
+        val method = if (product.isFree) PaymentMethod.CASH else form.paymentMethod
         val input = OrderInput(
             productId = product.id,
             offeredPrice = price,
             meetupLocation = form.meetupLocation.orEmpty(),
             meetupTime = time,
             note = form.note.trim().ifEmpty { null },
+            paymentMethod = method,
         )
         updateForm { it.copy(isSubmitting = true) }
         viewModelScope.launch {

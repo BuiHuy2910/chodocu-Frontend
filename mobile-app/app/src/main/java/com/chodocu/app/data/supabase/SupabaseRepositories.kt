@@ -1,6 +1,11 @@
 package com.chodocu.app.data.supabase
 
+import com.chodocu.app.data.common.ApiException
+import com.chodocu.app.data.model.WalletDeposit
+import com.chodocu.app.data.model.WalletSummary
+import com.chodocu.app.data.model.WalletTransaction
 import com.chodocu.app.data.repository.Repositories
+import com.chodocu.app.data.repository.WalletRepository
 import com.chodocu.app.data.session.SessionManager
 import com.chodocu.app.data.upload.ImageCompressor
 
@@ -21,5 +26,17 @@ fun createSupabaseRepositories(
         chat = SupabaseChatRepository(client),
         notifications = SupabaseNotificationRepository(client),
         uploads = SupabaseUploadRepository(client, compressor),
+        wallet = UnsupportedWalletRepository(),
     )
+}
+
+private class UnsupportedWalletRepository : WalletRepository {
+    private fun unsupported(): Nothing =
+        throw ApiException("Tính năng Ví tiền & VietQR yêu cầu kết nối Backend Spring Boot.")
+
+    override suspend fun getMyWallet(): WalletSummary = unsupported()
+    override suspend fun createDeposit(amount: Long): WalletDeposit = unsupported()
+    override suspend fun getMyDeposits(): List<WalletDeposit> = unsupported()
+    override suspend fun confirmTransferred(depositId: Long, proofImageUrl: String?): WalletDeposit = unsupported()
+    override suspend fun getMyTransactions(): List<WalletTransaction> = unsupported()
 }

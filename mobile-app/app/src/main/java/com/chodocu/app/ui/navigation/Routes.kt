@@ -37,6 +37,7 @@ object Routes {
     const val EDIT_PROFILE = "profile/edit"
     const val CHANGE_PASSWORD = "profile/password"
     const val NOTIFICATIONS = "notifications"
+    const val WALLET = "wallet"
 
     /** Tab giao dịch không kèm tham số (dùng cho thanh điều hướng dưới). */
     const val ORDERS_TAB = "orders"
