@@ -5,6 +5,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chodocu.app.core.Validators
+import com.chodocu.app.core.formatVnd
 import com.chodocu.app.core.safeCall
 import com.chodocu.app.data.common.toUserMessage
 import com.chodocu.app.data.model.Category
@@ -17,6 +18,7 @@ import com.chodocu.app.data.model.UploadFolder
 import com.chodocu.app.data.repository.CatalogRepository
 import com.chodocu.app.data.repository.ProductRepository
 import com.chodocu.app.data.repository.UploadRepository
+import com.chodocu.app.data.repository.WalletRepository
 import com.chodocu.app.ui.navigation.NavArgs
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,6 +61,18 @@ data class PostEditorErrors(
 }
 
 /**
+ * Số dư ví dùng để xét điều kiện đăng bài bán. [canPost] do máy chủ tính (đã gồm miễn trừ cho admin /
+ * kiểm duyệt viên), app chỉ dùng để nhắc trước; máy chủ vẫn kiểm tra lại khi gửi tin.
+ */
+data class PostingBalance(val balance: Long, val minBalance: Long, val canPost: Boolean) {
+    val missing: Long get() = (minBalance - balance).coerceAtLeast(0L)
+
+    fun blockMessage(): String =
+        "Để đăng bài bán, ví cần có tối thiểu ${formatVnd(minBalance)} (hiện có ${formatVnd(balance)}). " +
+            "Hãy nạp thêm tiền vào ví rồi đăng lại."
+}
+
+/**
  * Trạng thái form đăng / sửa tin.
  * Danh mục, tình trạng, trường và điểm giao dịch để trống với tin mới — người đăng phải tự chọn.
  */
@@ -70,6 +84,11 @@ data class PostEditorUiState(
     val cannotEditReason: String? = null,
     /** Lý do bị từ chối lần trước (khi sửa tin bị từ chối). */
     val rejectReason: String? = null,
+    /** Trạng thái và kiểu tin (bán / tặng) trước khi sửa: quyết định lần lưu này có tính là "đăng bài bán" không. */
+    val originalStatus: ProductStatus? = null,
+    val originalWasFree: Boolean = false,
+    /** Null = chưa tải được ví (khi đó để máy chủ tự kiểm tra lúc gửi). */
+    val postingBalance: PostingBalance? = null,
     val categories: List<Category> = emptyList(),
     val universities: List<University> = emptyList(),
     val images: List<EditorImage> = emptyList(),
@@ -100,6 +119,17 @@ data class PostEditorUiState(
     val remainingImageSlots: Int get() = (Validators.MAX_IMAGES - images.size).coerceAtLeast(0)
     val meetupSpots: List<String> get() = university?.meetupSpots.orEmpty()
 
+    /**
+     * Lần lưu này có phải "đăng bài bán" (cần đủ số dư ví) không — cùng quy tắc với máy chủ:
+     * đăng tin bán mới, gửi lại tin bán bị từ chối, hoặc đổi tin tặng miễn phí thành tin bán.
+     */
+    val requiresPostingBalance: Boolean
+        get() = !isFree && (!isEditing || originalStatus == ProductStatus.REJECTED || originalWasFree)
+
+    /** Đã biết chắc ví chưa đủ điều kiện (theo lần tải ví gần nhất). */
+    val isBlockedByBalance: Boolean
+        get() = requiresPostingBalance && postingBalance?.canPost == false
+
     /** Phần trăm giảm so với giá gốc để gợi ý cho người đăng. */
     val discountPercent: Int?
         get() {
@@ -115,6 +145,7 @@ class PostEditorViewModel(
     private val products: ProductRepository,
     private val catalog: CatalogRepository,
     private val uploads: UploadRepository,
+    private val wallet: WalletRepository,
     handle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -128,7 +159,23 @@ class PostEditorViewModel(
 
     init {
         load()
+        refreshWallet()
     }
+
+    /**
+     * Tải lại số dư ví (không chặn form): gọi khi mở màn và khi quay lại từ màn Ví sau khi nạp tiền.
+     * Lỗi (mất mạng, chế độ không có ví) được bỏ qua: máy chủ vẫn kiểm tra khi gửi tin.
+     */
+    fun refreshWallet() {
+        viewModelScope.launch {
+            fetchPostingBalance()?.let { balance -> _uiState.update { it.copy(postingBalance = balance) } }
+        }
+    }
+
+    private suspend fun fetchPostingBalance(): PostingBalance? =
+        safeCall { wallet.getMyWallet() }.getOrNull()?.let {
+            PostingBalance(balance = it.balance, minBalance = it.minBalanceToPost, canPost = it.canPostListing)
+        }
 
     /** Tải danh mục, danh sách trường và (khi sửa) nội dung tin cũ. */
     fun load() {
@@ -166,6 +213,8 @@ class PostEditorViewModel(
                     else -> null
                 },
                 rejectReason = product.rejectReason.takeIf { product.status == ProductStatus.REJECTED },
+                originalStatus = product.status,
+                originalWasFree = product.isFree,
                 images = product.imageUrls.map { EditorImage(id = nextImageId++, url = it) },
                 title = product.title,
                 category = state.categories.firstOrNull { it.id == product.categoryId },
@@ -323,14 +372,33 @@ class PostEditorViewModel(
             pickupSpot = pickupSpot,
             imageUrls = state.images.mapNotNull { it.url },
         )
+        val needsBalance = state.requiresPostingBalance
         _uiState.update { it.copy(isSubmitting = true) }
         viewModelScope.launch {
+            if (needsBalance) {
+                // Kiểm tra lại số dư ngay trước khi gửi: admin có thể vừa duyệt lệnh nạp
+                val latest = fetchPostingBalance()
+                if (latest != null) _uiState.update { it.copy(postingBalance = latest) }
+                if (latest != null && !latest.canPost) {
+                    _uiState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            // Cuộn lên đầu form để thấy khung nhắc nạp tiền
+                            validationAttempt = it.validationAttempt + 1,
+                            userMessage = latest.blockMessage(),
+                        )
+                    }
+                    return@launch
+                }
+            }
             safeCall { if (isEditing) products.updateProduct(productId, input) else products.createProduct(input) }
                 .onSuccess { product ->
                     _uiState.update { it.copy(isSubmitting = false, isDirty = false, savedProductId = product.id) }
                 }
                 .onFailure { error ->
                     _uiState.update { it.copy(isSubmitting = false, userMessage = error.toUserMessage()) }
+                    // Máy chủ có thể từ chối vì số dư: cập nhật khung nhắc theo số dư mới nhất
+                    if (needsBalance) refreshWallet()
                 }
         }
     }

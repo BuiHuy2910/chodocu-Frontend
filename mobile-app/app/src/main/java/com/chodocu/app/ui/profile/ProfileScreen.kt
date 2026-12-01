@@ -340,7 +340,8 @@ private fun WalletShortcutCard(
             )
             if (lockedBalance > 0L) {
                 Text(
-                    text = "Tạm giữ Escrow: ${formatVnd(lockedBalance)}",
+                    // Phí sàn của các đơn bán đã chấp nhận (trừ khi đơn hoàn tất, trả lại nếu đơn bị hủy)
+                    text = "Đang tạm giữ: ${formatVnd(lockedBalance)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White.copy(alpha = 0.8f),
                 )

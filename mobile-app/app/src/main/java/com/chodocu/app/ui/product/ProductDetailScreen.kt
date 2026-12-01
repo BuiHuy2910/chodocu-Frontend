@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chodocu.app.data.common.ApiException
+import com.chodocu.app.data.model.Order
 import com.chodocu.app.data.model.OrderRole
 import com.chodocu.app.data.model.Product
 import com.chodocu.app.data.model.ProductStatus
@@ -53,9 +54,8 @@ fun ProductDetailScreen(
     onOpenChat: (partnerId: Long, productId: Long, partnerName: String) -> Unit,
     onEditProduct: (Long) -> Unit,
     onOpenOrders: (OrderRole) -> Unit,
-    onOpenWallet: () -> Unit,
 ) {
-    val viewModel = appViewModel { handle -> ProductDetailViewModel(products, orders, catalog, wallet, session, handle) }
+    val viewModel = appViewModel { handle -> ProductDetailViewModel(products, orders, catalog, session, handle) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     RefreshOnResume { viewModel.onResume() }
@@ -92,16 +92,15 @@ fun ProductDetailScreen(
                 onLocationSelected = viewModel::onMeetupLocationSelected,
                 onTimeSelected = viewModel::onMeetupTimeSelected,
                 onNoteChange = viewModel::onNoteChange,
-                onPaymentMethodSelected = viewModel::onPaymentMethodSelected,
-                onOpenWallet = onOpenWallet,
                 onSubmit = viewModel::submitOrder,
                 onDismiss = viewModel::closeOrderForm,
             )
         }
     }
 
-    if (state.placedOrder != null) {
+    state.placedOrder?.let { order ->
         OrderPlacedDialog(
+            order = order,
             onViewOrders = {
                 viewModel.placedOrderShown()
                 onOpenOrders(OrderRole.BUYER)
@@ -287,17 +286,24 @@ private fun orderButtonText(product: Product): String = when (product.status) {
     else -> "Chưa mở bán"
 }
 
+/** Nội dung hộp thoại sau khi gửi yêu cầu mua (món tặng miễn phí thì không nhắc chuyện trả tiền). */
+internal fun orderPlacedMessage(order: Order): String = buildString {
+    append("Người bán sẽ xác nhận lịch hẹn của bạn. Theo dõi trạng thái trong mục Giao dịch > Đơn mua.")
+    if (order.offeredPrice > 0L) {
+        append(" Khi gặp mặt và kiểm tra hàng, bạn trả tiền trực tiếp cho người bán (tiền mặt hoặc chuyển khoản).")
+    }
+}
+
 /** Hộp thoại sau khi gửi yêu cầu mua thành công. */
 @Composable
-private fun OrderPlacedDialog(onViewOrders: () -> Unit, onChat: () -> Unit, onDismiss: () -> Unit) {
+private fun OrderPlacedDialog(order: Order, onViewOrders: () -> Unit, onChat: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text("Đã gửi yêu cầu mua", style = MaterialTheme.typography.titleLarge) },
         text = {
             Text(
-                text = "Người bán sẽ xác nhận lịch hẹn của bạn. Theo dõi trạng thái trong mục Giao dịch > Đơn mua. " +
-                    "Bạn chỉ thanh toán khi gặp mặt và kiểm tra hàng.",
+                text = orderPlacedMessage(order),
                 style = MaterialTheme.typography.bodyMedium,
             )
         },

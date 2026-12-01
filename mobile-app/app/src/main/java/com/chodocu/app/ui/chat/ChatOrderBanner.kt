@@ -166,7 +166,12 @@ private fun Order.hintFor(myUserId: Long): String? {
         } else {
             "Người mua muốn mua món này. Xem lại giá và lịch hẹn rồi trả lời nhé."
         }
-        OrderStatus.ACCEPTED -> "Hai bên đã chốt hẹn. Gặp nhau, kiểm tra hàng rồi bấm \"Đã giao dịch xong\"."
+        // Hai bên tự trả tiền trực tiếp cho nhau khi gặp mặt (sàn không giữ tiền hộ)
+        OrderStatus.ACCEPTED -> when {
+            offeredPrice <= 0L -> "Hai bên đã chốt hẹn. Gặp nhau, kiểm tra hàng rồi bấm \"Đã giao dịch xong\"."
+            isBuyer -> "Hai bên đã chốt hẹn. Gặp nhau, kiểm tra hàng và trả tiền trực tiếp cho người bán rồi bấm \"Đã giao dịch xong\"."
+            else -> "Hai bên đã chốt hẹn. Gặp nhau, giao hàng và nhận tiền trực tiếp từ người mua rồi bấm \"Đã giao dịch xong\"."
+        }
         OrderStatus.DISPUTED -> "Quản trị viên đang xem xét khiếu nại và sẽ liên hệ hai bên."
         else -> null
     }

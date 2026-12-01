@@ -103,9 +103,6 @@ interface BackendApi {
         @Body body: JsonObject,
     ): Response<JsonObject>
 
-    @GET("orders/fee-preview")
-    suspend fun feePreview(@Query("amount") amount: Long): Response<JsonObject>
-
     // ---- Chat ----
     @GET("chat/conversations")
     suspend fun conversations(): Response<JsonObject>
@@ -138,7 +135,7 @@ interface BackendApi {
     @DELETE("notifications/device-token")
     suspend fun unregisterDeviceToken(@Query("token") token: String): Response<JsonObject>
 
-    // ---- Ví tiền & Nạp tiền VietQR ----
+    // ---- Ví tiền & Nạp tiền VietQR (không có rút tiền: tiền trong ví chỉ trừ dần qua phí sàn) ----
     @GET("wallet")
     suspend fun wallet(): Response<JsonObject>
 

@@ -5,21 +5,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chodocu.app.core.safeCall
 import com.chodocu.app.data.common.toUserMessage
-import com.chodocu.app.data.model.FeePreview
 import com.chodocu.app.data.model.Order
 import com.chodocu.app.data.model.OrderInput
-import com.chodocu.app.data.model.PaymentMethod
 import com.chodocu.app.data.model.Product
 import com.chodocu.app.data.model.ProductStatus
 import com.chodocu.app.data.model.ReportReason
 import com.chodocu.app.data.repository.CatalogRepository
 import com.chodocu.app.data.repository.OrderRepository
 import com.chodocu.app.data.repository.ProductRepository
-import com.chodocu.app.data.repository.WalletRepository
 import com.chodocu.app.data.session.SessionManager
 import com.chodocu.app.ui.navigation.NavArgs
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,21 +22,19 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 
-private const val FEE_DELAY_MILLIS = 400L
-
-/** Dữ liệu form đặt mua. Điểm hẹn và giờ hẹn để trống cho tới khi người mua tự chọn. */
+/**
+ * Dữ liệu form đặt mua. Điểm hẹn và giờ hẹn để trống cho tới khi người mua tự chọn.
+ * Không có cách thanh toán / phí: người mua trả trực tiếp cho người bán và không mất phí sàn.
+ */
 data class OrderForm(
     /** Giá đề nghị, chỉ gồm chữ số. */
     val offeredPrice: String = "",
     val meetupLocation: String? = null,
     val meetupTime: LocalDateTime? = null,
     val note: String = "",
-    val paymentMethod: PaymentMethod = PaymentMethod.CASH,
-    val walletBalance: Long? = null,
     val priceError: String? = null,
     val locationError: String? = null,
     val timeError: String? = null,
-    val fee: FeePreview? = null,
     val isSubmitting: Boolean = false,
 )
 
@@ -72,7 +65,6 @@ class ProductDetailViewModel(
     private val products: ProductRepository,
     private val orders: OrderRepository,
     private val catalog: CatalogRepository,
-    private val wallet: WalletRepository,
     session: SessionManager,
     handle: SavedStateHandle,
 ) : ViewModel() {
@@ -82,18 +74,15 @@ class ProductDetailViewModel(
     private val _uiState = MutableStateFlow(ProductDetailUiState(currentUserId = session.currentUser.value?.id))
     val uiState: StateFlow<ProductDetailUiState> = _uiState.asStateFlow()
 
-    private var feeJob: Job? = null
-
     init {
         load(showLoading = true)
     }
 
     fun retry() = load(showLoading = true)
 
-    /** Quay lại màn hình (sau khi sửa tin, nạp ví hoặc thao tác đơn): cập nhật dữ liệu mới nhất. */
+    /** Quay lại màn hình (sau khi sửa tin hoặc thao tác đơn): cập nhật dữ liệu mới nhất. */
     fun onResume() {
         if (!_uiState.value.isLoading) load(showLoading = false)
-        if (_uiState.value.orderForm != null) loadWalletBalance()
     }
 
     private fun load(showLoading: Boolean) {
@@ -172,27 +161,14 @@ class ProductDetailViewModel(
         // Giá đề nghị gợi ý bằng giá đăng (người mua sửa được); điểm hẹn, giờ hẹn để trống
         val price = if (product.isFree) "0" else product.price.toString()
         _uiState.update { it.copy(orderForm = OrderForm(offeredPrice = price)) }
-        loadFee(price)
-        if (!product.isFree) loadWalletBalance()
     }
-
-    private fun loadWalletBalance() {
-        viewModelScope.launch {
-            safeCall { wallet.getMyWallet() }
-                .onSuccess { w -> updateForm { it.copy(walletBalance = w.balance) } }
-        }
-    }
-
-    fun onPaymentMethodSelected(method: PaymentMethod) = updateForm { it.copy(paymentMethod = method) }
 
     fun closeOrderForm() {
-        feeJob?.cancel()
         _uiState.update { it.copy(orderForm = null) }
     }
 
     fun onOfferedPriceChange(digits: String) {
         updateForm { it.copy(offeredPrice = digits, priceError = null) }
-        loadFee(digits)
     }
 
     fun onMeetupLocationSelected(location: String) = updateForm { it.copy(meetupLocation = location, locationError = null) }
@@ -200,22 +176,6 @@ class ProductDetailViewModel(
     fun onMeetupTimeSelected(time: LocalDateTime) = updateForm { it.copy(meetupTime = time, timeError = null) }
 
     fun onNoteChange(note: String) = updateForm { it.copy(note = note) }
-
-    /** Xem trước phí nền tảng (chờ người dùng ngừng gõ giá). */
-    private fun loadFee(priceDigits: String) {
-        feeJob?.cancel()
-        val amount = priceDigits.toLongOrNull() ?: 0L
-        if (amount <= 0L) {
-            updateForm { it.copy(fee = null) }
-            return
-        }
-        feeJob = viewModelScope.launch {
-            delay(FEE_DELAY_MILLIS)
-            safeCall { orders.previewFee(amount) }
-                .onSuccess { fee -> updateForm { it.copy(fee = fee) } }
-                .onFailure { updateForm { it.copy(fee = null) } }
-        }
-    }
 
     fun submitOrder() {
         val state = _uiState.value
@@ -237,14 +197,12 @@ class ProductDetailViewModel(
             return
         }
 
-        val method = if (product.isFree) PaymentMethod.CASH else form.paymentMethod
         val input = OrderInput(
             productId = product.id,
             offeredPrice = price,
             meetupLocation = form.meetupLocation.orEmpty(),
             meetupTime = time,
             note = form.note.trim().ifEmpty { null },
-            paymentMethod = method,
         )
         updateForm { it.copy(isSubmitting = true) }
         viewModelScope.launch {

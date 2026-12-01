@@ -15,11 +15,11 @@ import com.chodocu.app.data.model.AppNotification
 import com.chodocu.app.data.model.Category
 import com.chodocu.app.data.model.ChatMessage
 import com.chodocu.app.data.model.Conversation
-import com.chodocu.app.data.model.FeePreview
 import com.chodocu.app.data.model.Order
 import com.chodocu.app.data.model.OrderInput
 import com.chodocu.app.data.model.OrderRole
 import com.chodocu.app.data.model.PageResult
+import com.chodocu.app.data.model.PaymentMethod
 import com.chodocu.app.data.model.Product
 import com.chodocu.app.data.model.ProductInput
 import com.chodocu.app.data.model.ProductQuery
@@ -274,7 +274,8 @@ private class BackendOrderRepository(private val client: BackendClient) : OrderR
             "meetupLocation" to input.meetupLocation,
             "meetupTime" to input.meetupTime.toMeetupString(),
             "buyerNote" to input.note?.trim()?.ifEmpty { null },
-            "paymentMethod" to input.paymentMethod.name,
+            // Người mua luôn trả trực tiếp cho người bán (máy chủ coi thiếu trường này cũng là CASH)
+            "paymentMethod" to PaymentMethod.CASH.name,
         )
         return client.callObject { placeOrder(body) }.toOrder()
     }
@@ -294,8 +295,6 @@ private class BackendOrderRepository(private val client: BackendClient) : OrderR
     override suspend fun completeOrder(orderId: Long): Order = updateOrder(orderId, "complete")
 
     override suspend fun disputeOrder(orderId: Long, reason: String): Order = updateOrder(orderId, "dispute", reason)
-
-    override suspend fun previewFee(amount: Long): FeePreview = client.callObject { feePreview(amount) }.toFeePreview()
 
     private suspend fun updateOrder(orderId: Long, action: String, reason: String? = null): Order {
         val body = client.body("reason" to reason?.trim()?.ifEmpty { null })
@@ -380,7 +379,7 @@ private class BackendUploadRepository(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Ví tiền & Nạp tiền VietQR
+// Ví tiền & Nạp tiền VietQR (không có rút tiền)
 // ---------------------------------------------------------------------------------------------
 private class BackendWalletRepository(private val client: BackendClient) : WalletRepository {
 

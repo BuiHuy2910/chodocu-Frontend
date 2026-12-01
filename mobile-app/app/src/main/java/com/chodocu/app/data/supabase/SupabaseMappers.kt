@@ -15,7 +15,6 @@ import com.chodocu.app.data.model.AppNotification
 import com.chodocu.app.data.model.Category
 import com.chodocu.app.data.model.ChatMessage
 import com.chodocu.app.data.model.Conversation
-import com.chodocu.app.data.model.FeePreview
 import com.chodocu.app.data.model.MessageType
 import com.chodocu.app.data.model.Order
 import com.chodocu.app.data.model.OrderStatus
@@ -135,15 +134,6 @@ internal fun JsonObject.toOrder(): Order {
         completedAt = parseServerInstant(stringOrNull("completed_at")),
     )
 }
-
-internal fun JsonObject.toFeePreview() = FeePreview(
-    feeEnabled = boolean("fee_enabled"),
-    feeRatePercent = stringOrNull("fee_rate_percent"),
-    platformFee = long("platform_fee_amount"),
-    sellerReceive = long("seller_receive_amount"),
-    buyerPay = long("buyer_pay_amount"),
-    feePayer = stringOrNull("fee_payer"),
-)
 
 internal fun JsonObject.toChatMessage() = ChatMessage(
     id = long("id"),

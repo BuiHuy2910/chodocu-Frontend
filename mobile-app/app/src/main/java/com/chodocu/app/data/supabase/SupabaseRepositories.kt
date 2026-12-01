@@ -30,6 +30,7 @@ fun createSupabaseRepositories(
     )
 }
 
+/** Ví tiền chỉ chạy qua backend Spring Boot (sổ cái, khóa ví, đối soát đều nằm ở backend). */
 private class UnsupportedWalletRepository : WalletRepository {
     private fun unsupported(): Nothing =
         throw ApiException("Tính năng Ví tiền & VietQR yêu cầu kết nối Backend Spring Boot.")

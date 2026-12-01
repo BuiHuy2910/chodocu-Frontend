@@ -37,7 +37,7 @@ import com.chodocu.app.core.formatRelativeTime
 import com.chodocu.app.core.formatVnd
 import com.chodocu.app.data.model.Order
 import com.chodocu.app.data.model.OrderStatus
-import com.chodocu.app.data.model.PaymentMethod
+import com.chodocu.app.data.model.PaymentStatuses
 import com.chodocu.app.ui.components.InfoRow
 import com.chodocu.app.ui.components.InlineBanner
 import com.chodocu.app.ui.components.OrderAction
@@ -164,40 +164,25 @@ internal fun OrderCard(
                 label = "Thời gian",
                 value = order.meetupTime?.let(::formatMeetupTime) ?: order.meetupTimeRaw ?: "Chưa có",
             )
+            // Hai bên trả tiền trực tiếp cho nhau; người bán thấy thêm trạng thái phí sàn của đơn
             InfoRow(
                 icon = null,
                 label = "Thanh toán",
-                value = order.paymentMethod.shortLabel + when (order.paymentStatus) {
-                    "ESCROW_LOCKED" -> " · Đang tạm giữ"
-                    "REFUNDED" -> " · Đã hoàn ví"
-                    "COMPLETED" -> " · Đã thanh toán"
-                    else -> ""
-                },
+                value = order.paymentMethod.label + paymentStatusSuffix(order.paymentStatus, isBuyer, order.platformFeeAmount ?: 0L),
             )
-            order.platformFeeAmount?.takeIf { it > 0 }?.let { fee ->
-                InfoRow(icon = null, label = "Phí nền tảng", value = formatVnd(fee))
-                val total = if (isBuyer) order.finalBuyerAmount else order.finalSellerAmount
-                total?.let {
-                    InfoRow(
-                        icon = null,
-                        label = if (isBuyer) "Bạn thanh toán" else "Bạn nhận được",
-                        value = formatVnd(it),
-                        valueColor = AppColors.Price,
-                    )
-                }
+            // Phí sàn do người bán trả (trừ vào ví): chỉ người bán thấy, và chỉ khi phí thật sự bị giữ / trừ
+            sellerFeeRows(order, isBuyer)?.let { rows ->
+                InfoRow(icon = null, label = "Phí sàn (trừ vào ví)", value = formatVnd(rows.fee))
+                InfoRow(
+                    icon = null,
+                    label = "Thực nhận sau phí",
+                    value = formatVnd(rows.net),
+                    valueColor = AppColors.Price,
+                )
             }
         }
 
         OrderNotes(order = order)
-
-        // Giải thích rõ trạng thái Escrow cho người bán khi đơn thanh toán bằng Ví đã chốt hẹn
-        if (!isBuyer && order.paymentMethod == PaymentMethod.WALLET && order.status == OrderStatus.ACCEPTED) {
-            InlineBanner(
-                title = "Đang tạm giữ tiền (Escrow)",
-                text = "Tiền mua hàng đang được giữ an toàn. Khi người mua gặp mặt, kiểm tra hàng và bấm xác nhận đã nhận hàng, tiền sẽ tự động cộng vào ví bạn.",
-                tone = StatusTone.INFO,
-            )
-        }
 
         if (order.status == OrderStatus.COMPLETED && order.completedAt != null) {
             Text(
@@ -264,6 +249,43 @@ private fun PhoneRow(phone: String, onCall: () -> Unit, onCopy: () -> Unit) {
             Icon(Icons.Outlined.ContentCopy, contentDescription = "Sao chép số điện thoại", modifier = Modifier.size(Sizes.icon))
         }
         TextButton(onClick = onCall) { Text("Gọi") }
+    }
+}
+
+/**
+ * Trạng thái phí sàn của đơn (khớp PaymentStatuses của backend), nối sau cách thanh toán.
+ * Phí sàn là chuyện của người bán nên người mua không thấy gì; giá trị lạ / chưa có phí thì bỏ trống.
+ */
+internal fun paymentStatusSuffix(paymentStatus: String?, isBuyer: Boolean, fee: Long): String {
+    if (isBuyer) return ""
+    return when (paymentStatus) {
+        PaymentStatuses.FEE_HELD -> " · Đang giữ phí sàn"
+        PaymentStatuses.COMPLETED -> if (fee > 0L) " · Đã trừ phí sàn" else ""
+        PaymentStatuses.WAIVED -> " · Miễn phí sàn"
+        PaymentStatuses.FEE_RELEASED -> " · Đã trả lại phí sàn"
+        else -> ""
+    }
+}
+
+/** Hai dòng phí sàn chỉ người bán thấy trên thẻ đơn: phí sàn và số thực nhận sau phí. */
+internal data class SellerFeeRows(val fee: Long, val net: Long)
+
+/**
+ * Các dòng phí sàn của người bán trên thẻ đơn (hàm thuần để kiểm thử được); null = không hiện.
+ * Máy chủ luôn gửi phí đã chốt lúc tạo đơn (platformFeeAmount, finalSellerAmount = giá - phí) kể cả khi
+ * không thu phí, nên chỉ hiện khi phí sẽ bị giữ, đang giữ hoặc đã trừ thật. Đơn bị hủy / từ chối, được miễn
+ * phí sàn hay đã trả lại phí thì ẩn (hậu tố "Thanh toán" đã nói rõ). Người mua không mất phí nên không thấy.
+ */
+internal fun sellerFeeRows(order: Order, isBuyer: Boolean): SellerFeeRows? {
+    if (isBuyer || order.status == OrderStatus.REJECTED || order.status == OrderStatus.CANCELLED) return null
+    val fee = order.platformFeeAmount?.takeIf { it > 0L } ?: return null
+    return when (order.paymentStatus) {
+        // Chờ chấp nhận / đang giữ phí / đã trừ phí (null: máy chủ không gửi trạng thái phí, ví dụ chế độ Supabase)
+        null, PaymentStatuses.LEGACY_PENDING, PaymentStatuses.PENDING_PAYMENT,
+        PaymentStatuses.FEE_HELD, PaymentStatuses.COMPLETED ->
+            SellerFeeRows(fee = fee, net = order.finalSellerAmount ?: (order.offeredPrice - fee).coerceAtLeast(0L))
+        // WAIVED (miễn phí sàn), FEE_RELEASED (đã trả lại), CANCELLED (hủy khi chưa giữ phí) hoặc giá trị lạ
+        else -> null
     }
 }
 

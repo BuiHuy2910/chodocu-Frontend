@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.chodocu.app.core.formatVnd
 import com.chodocu.app.data.model.Category
 import com.chodocu.app.data.model.ProductCondition
 import com.chodocu.app.data.model.University
@@ -39,18 +41,29 @@ import com.chodocu.app.ui.components.InlineBanner
 import com.chodocu.app.ui.components.LoadingView
 import com.chodocu.app.ui.components.OptionPickerSheet
 import com.chodocu.app.ui.components.PrimaryButton
+import com.chodocu.app.ui.components.RefreshOnResume
+import com.chodocu.app.ui.components.SecondaryButton
 import com.chodocu.app.ui.components.StatusTone
 import com.chodocu.app.ui.components.rememberMultipleImagePicker
 import com.chodocu.app.ui.theme.Space
 
-/** Màn đăng tin mới / sửa tin đăng. */
+/**
+ * Màn đăng tin mới / sửa tin đăng.
+ * [onOpenWallet]: mở màn Ví để nạp tiền khi chưa đủ số dư tối thiểu để đăng bài bán.
+ */
 @Composable
-fun PostEditorScreen(onClose: () -> Unit, onSubmitted: (productId: Long) -> Unit) {
-    val viewModel = appViewModel { handle -> PostEditorViewModel(products, catalog, uploads, handle) }
+fun PostEditorScreen(
+    onClose: () -> Unit,
+    onSubmitted: (productId: Long) -> Unit,
+    onOpenWallet: () -> Unit,
+) {
+    val viewModel = appViewModel { handle -> PostEditorViewModel(products, catalog, uploads, wallet, handle) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     // Lưu xong thì chuyển màn (đăng mới -> "Tin của tôi", sửa -> quay lại)
     LaunchedEffect(state.savedProductId) { state.savedProductId?.let(onSubmitted) }
+    // Quay lại từ màn Ví (vừa nạp tiền) thì cập nhật điều kiện đăng bài bán
+    RefreshOnResume { viewModel.refreshWallet() }
 
     val pickImages = rememberMultipleImagePicker(maxItems = state.remainingImageSlots, onPicked = viewModel::onImagesPicked)
     PostEditorContent(
@@ -58,6 +71,7 @@ fun PostEditorScreen(onClose: () -> Unit, onSubmitted: (productId: Long) -> Unit
         onClose = onClose,
         onRetry = viewModel::load,
         onSubmit = viewModel::submit,
+        onOpenWallet = onOpenWallet,
         onUserMessageShown = viewModel::userMessageShown,
         actions = PostEditorActions(
             onAddImages = pickImages,
@@ -99,6 +113,7 @@ private fun PostEditorContent(
     onClose: () -> Unit,
     onRetry: () -> Unit,
     onSubmit: () -> Unit,
+    onOpenWallet: () -> Unit,
     onUserMessageShown: () -> Unit,
     actions: PostEditorActions,
     sheetActions: SheetActions,
@@ -174,6 +189,10 @@ private fun PostEditorContent(
                 )
                 state.rejectReason?.let { reason ->
                     InlineBanner(title = "Lý do bị từ chối lần trước", text = reason, tone = StatusTone.DANGER)
+                }
+                val postingBalance = state.postingBalance
+                if (state.isBlockedByBalance && postingBalance != null) {
+                    WalletRequirementCard(balance = postingBalance, onOpenWallet = onOpenWallet)
                 }
                 PostImagesSection(state = state, actions = actions)
                 PostInfoSection(
@@ -259,6 +278,27 @@ private fun EditorSheets(
             emptyText = "Trường này chưa có điểm giao dịch chuẩn.",
         )
         null -> Unit
+    }
+}
+
+/** Nhắc nạp tiền khi ví chưa đủ số dư tối thiểu để đăng bài bán (tin tặng miễn phí không cần). */
+@Composable
+private fun WalletRequirementCard(balance: PostingBalance, onOpenWallet: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+        InlineBanner(
+            title = "Ví chưa đủ điều kiện đăng bài bán",
+            text = "Để đăng bài bán, ví cần có tối thiểu ${formatVnd(balance.minBalance)} số dư khả dụng " +
+                "(hiện có ${formatVnd(balance.balance)}, còn thiếu ${formatVnd(balance.missing)}). " +
+                "Tin tặng miễn phí không cần điều kiện này.",
+            tone = StatusTone.WARNING,
+            icon = Icons.Outlined.AccountBalanceWallet,
+        )
+        SecondaryButton(
+            text = "Nạp tiền vào ví",
+            onClick = onOpenWallet,
+            icon = Icons.Outlined.AccountBalanceWallet,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

@@ -1,10 +1,10 @@
 package com.chodocu.app.ui.wallet
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -30,8 +30,12 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -56,11 +60,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -93,11 +99,16 @@ import com.chodocu.app.ui.theme.AppColors
 import com.chodocu.app.ui.theme.Radius
 import com.chodocu.app.ui.theme.Sizes
 import com.chodocu.app.ui.theme.Space
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.Instant
 
 private val QUICK_AMOUNTS = listOf(20_000L, 50_000L, 100_000L, 200_000L, 500_000L)
 
-/** Màn Ví tiền: số dư khả dụng, tạm giữ Escrow, nạp tiền VietQR (MB 8603042005) và lịch sử giao dịch. */
+/**
+ * Màn Ví tiền (dành cho người bán): số dư khả dụng / phí sàn đang tạm giữ, nạp tiền VietQR và lịch sử giao dịch.
+ * Không có rút tiền: tiền trong ví chỉ bị trừ dần qua phí sàn.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WalletScreen(onBack: () -> Unit) {
@@ -105,19 +116,25 @@ fun WalletScreen(onBack: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
 
     RefreshOnResume { viewModel.onResume() }
 
-    LaunchedEffect(state.userMessage) {
-        state.userMessage?.let {
-            snackbarHostState.showSnackbar(it)
-            viewModel.userMessageShown()
-        }
+    // Thông báo phát ra khi bottom sheet đang mở dùng Toast: snackbar nằm dưới sheet nên người dùng không thấy
+    val toast: (String) -> Unit = { message ->
+        Toast.makeText(context, message, if (message.length > 60) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
     }
-
     val copyText: (String, String) -> Unit = { label, value ->
         clipboard.setText(AnnotatedString(value))
-        viewModel.showMessage("Đã sao chép $label: $value")
+        toast("Đã sao chép $label: $value")
+    }
+    val isSheetOpen = state.activeDeposit != null || state.showTopUpSheet
+
+    LaunchedEffect(state.userMessage) {
+        state.userMessage?.let {
+            if (isSheetOpen) toast(it) else snackbarHostState.showSnackbar(it)
+            viewModel.userMessageShown()
+        }
     }
 
     Scaffold(
@@ -142,6 +159,7 @@ fun WalletScreen(onBack: () -> Unit) {
                 WalletBody(
                     summary = summary,
                     onTopUp = viewModel::openTopUp,
+                    onTopUpAmount = viewModel::openTopUpWithAmount,
                     onOpenDeposit = viewModel::openDepositDetail,
                 )
             }
@@ -153,9 +171,7 @@ fun WalletScreen(onBack: () -> Unit) {
             amountDigits = state.topUpAmountDigits,
             error = state.topUpError,
             isSubmitting = state.isCreatingDeposit,
-            bankName = state.summary?.bankName ?: "MB Bank",
-            accountNo = state.summary?.accountNo ?: "8603042005",
-            accountName = state.summary?.accountName ?: "HOANG LONG NGU",
+            summary = state.summary,
             onAmountChange = viewModel::onTopUpAmountChange,
             onQuickSelect = viewModel::selectQuickAmount,
             onSubmit = viewModel::createDeposit,
@@ -164,12 +180,12 @@ fun WalletScreen(onBack: () -> Unit) {
     }
 
     state.activeDeposit?.let { deposit ->
-        val context = LocalContext.current
         val scope = rememberCoroutineScope()
         var isSavingQr by remember(deposit.id) { mutableStateOf(false) }
         VietQrDepositSheet(
             deposit = deposit,
             isConfirming = state.isConfirmingTransfer,
+            error = state.depositError,
             isSavingQr = isSavingQr,
             onSaveQr = {
                 if (isSavingQr) return@VietQrDepositSheet
@@ -177,7 +193,7 @@ fun WalletScreen(onBack: () -> Unit) {
                 scope.launch {
                     val ok = context.saveImageUrlToGallery(deposit.qrUrl, "VietQR_${deposit.depositCode}")
                     isSavingQr = false
-                    viewModel.showMessage(
+                    toast(
                         if (ok) "Đã lưu ảnh VietQR vào Thư viện ảnh. Mở app ngân hàng để quét từ thư viện nhé!"
                         else "Không lưu được ảnh QR. Bạn có thể chụp màn hình hoặc sao chép thông tin chuyển khoản.",
                     )
@@ -186,6 +202,7 @@ fun WalletScreen(onBack: () -> Unit) {
             onCopy = copyText,
             onConfirmWithoutProof = { viewModel.confirmTransferred(null) },
             onConfirmWithProof = { uri -> viewModel.confirmTransferred(uri) },
+            onCreateNew = { viewModel.openTopUpWithAmount(deposit.amount) },
             onDismiss = viewModel::closeDepositDetail,
         )
     }
@@ -195,6 +212,7 @@ fun WalletScreen(onBack: () -> Unit) {
 private fun WalletBody(
     summary: WalletSummary,
     onTopUp: () -> Unit,
+    onTopUpAmount: (Long) -> Unit,
     onOpenDeposit: (WalletDeposit) -> Unit,
 ) {
     LazyColumn(
@@ -202,38 +220,46 @@ private fun WalletBody(
         contentPadding = PaddingValues(Space.screen),
         verticalArrangement = Arrangement.spacedBy(Space.md),
     ) {
-        // Thẻ số dư ví
         item(key = "balance-card") {
             BalanceCard(summary = summary, onTopUp = onTopUp)
         }
 
-        // Các lệnh nạp tiền gần đây (đặc biệt lệnh PENDING để bấm mở lại mã VietQR)
-        if (summary.pendingDeposits.isNotEmpty()) {
-            item(key = "deposits-header") {
-                Text(
-                    text = "Yêu cầu nạp tiền VietQR",
-                    style = MaterialTheme.typography.titleMedium,
+        // Chưa đủ số dư tối thiểu để đăng bài bán: nói rõ thiếu bao nhiêu và cho nạp ngay đúng số đó
+        if (!summary.canPostListing && summary.minBalanceToPost > 0L) {
+            item(key = "posting-requirement") {
+                PostingRequirementCard(summary = summary, onTopUpAmount = onTopUpAmount)
+            }
+        }
+
+        // Tiền tạm giữ chỉ còn là phí sàn của các đơn bán đã chấp nhận
+        if (summary.lockedBalance > 0L) {
+            item(key = "locked-note") {
+                InlineBanner(
+                    title = "Đang tạm giữ ${formatVnd(summary.lockedBalance)}",
+                    text = lockedBalanceNote(),
+                    tone = StatusTone.NEUTRAL,
+                    icon = Icons.Outlined.Lock,
                 )
             }
-            items(summary.pendingDeposits, key = { "dep-${it.id}" }) { deposit ->
+        }
+
+        // Các lệnh nạp tiền gần đây (bấm để mở lại mã VietQR / báo đã chuyển khoản)
+        if (summary.recentDeposits.isNotEmpty()) {
+            item(key = "deposits-header") { SectionTitle("Nạp tiền gần đây") }
+            items(summary.recentDeposits, key = { "dep-${it.id}" }) { deposit ->
                 DepositRow(deposit = deposit, onClick = { onOpenDeposit(deposit) })
             }
         }
 
-        // Lịch sử biến động số dư
-        item(key = "tx-header") {
-            Text(
-                text = "Lịch sử giao dịch ví",
-                style = MaterialTheme.typography.titleMedium,
-            )
-        }
+        item(key = "tx-header") { SectionTitle("Lịch sử giao dịch ví") }
 
         if (summary.recentTransactions.isEmpty()) {
+            // Chưa có giao dịch: giới thiệu ví dùng để làm gì (ví dành cho người bán, người mua không cần)
             item(key = "tx-empty") {
                 EmptyView(
                     icon = Icons.AutoMirrored.Outlined.ReceiptLong,
                     title = "Chưa có giao dịch ví",
-                    message = "Nạp tiền qua VietQR để thanh toán đơn hàng an toàn (Escrow) hoặc trả phí nền tảng.",
+                    message = walletPurposeText(summary.minBalanceToPost),
                 )
             }
         } else {
@@ -245,75 +271,130 @@ private fun WalletBody(
 }
 
 @Composable
+private fun SectionTitle(text: String) {
+    Text(text = text, style = MaterialTheme.typography.titleMedium)
+}
+
+@Composable
 private fun BalanceCard(summary: WalletSummary, onTopUp: () -> Unit) {
+    val onCard = Color.White
+    val onCardMuted = Color.White.copy(alpha = 0.88f)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(Radius.card))
             .background(MaterialTheme.colorScheme.primary)
             .padding(Space.lg),
-        verticalArrangement = Arrangement.spacedBy(Space.sm),
+        verticalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Space.xs),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.AccountBalanceWallet,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.9f),
-                modifier = Modifier.size(Sizes.icon),
-            )
-            Text(
-                text = "Số dư khả dụng",
-                style = MaterialTheme.typography.labelLarge,
-                color = Color.White.copy(alpha = 0.9f),
-            )
-        }
+        CardLine(icon = Icons.Outlined.AccountBalanceWallet, text = "Số dư khả dụng", color = onCardMuted, emphasized = true)
         Text(
             text = formatVnd(summary.balance),
             style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-            color = Color.White,
+            color = onCard,
         )
         if (summary.lockedBalance > 0L) {
-            Text(
-                text = "Đang tạm giữ (Escrow): ${formatVnd(summary.lockedBalance)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.85f),
+            CardLine(
+                icon = Icons.Outlined.Lock,
+                text = "Đang tạm giữ ${formatVnd(summary.lockedBalance)} · Tổng ${formatVnd(summary.totalBalance)}",
+                color = onCardMuted,
             )
         }
-        Row(
-            modifier = Modifier
-                .padding(top = Space.xs)
-                .clip(RoundedCornerShape(Radius.button))
-                .background(Color.White)
-                .clickable(onClick = onTopUp)
-                .padding(horizontal = Space.md, vertical = Space.sm),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Space.xs),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Add,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(Sizes.icon),
-            )
-            Text(
-                text = "Nạp tiền VietQR",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
+        if (summary.minBalanceToPost > 0L) {
+            CardLine(
+                icon = if (summary.canPostListing) Icons.Outlined.CheckCircle else Icons.Outlined.Sell,
+                text = if (summary.canPostListing) {
+                    "Đủ điều kiện đăng bài bán"
+                } else {
+                    "Cần tối thiểu ${formatVnd(summary.minBalanceToPost)} để đăng bài bán"
+                },
+                color = onCardMuted,
             )
         }
+        // Ví chỉ nạp vào (không rút ra được) nên thẻ chỉ có một nút "Nạp tiền" chiếm hết chiều ngang
+        CardPill(
+            text = "Nạp tiền",
+            icon = Icons.Outlined.Add,
+            onClick = onTopUp,
+            modifier = Modifier.fillMaxWidth().padding(top = Space.xs),
+        )
+    }
+}
+
+@Composable
+private fun CardLine(icon: ImageVector, text: String, color: Color, emphasized: Boolean = false) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
+        Text(
+            text = text,
+            style = if (emphasized) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodySmall,
+            color = color,
+        )
+    }
+}
+
+/** Nút bo tròn nền trắng chữ xanh trên nền thẻ số dư. */
+@Composable
+private fun CardPill(text: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val content = MaterialTheme.colorScheme.primary
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(Radius.button))
+            .background(Color.White)
+            .clickable(onClick = onClick)
+            .padding(horizontal = Space.md, vertical = Space.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.xs, Alignment.CenterHorizontally),
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = content, modifier = Modifier.size(Sizes.icon))
+        Text(text = text, style = MaterialTheme.typography.labelLarge, color = content)
+    }
+}
+
+@Composable
+private fun PostingRequirementCard(summary: WalletSummary, onTopUpAmount: (Long) -> Unit) {
+    val missing = summary.missingToPost
+    SectionCard {
+        InlineBanner(
+            title = "Chưa đủ điều kiện đăng bài bán",
+            text = "Để đăng bài bán, ví cần có tối thiểu ${formatVnd(summary.minBalanceToPost)} số dư khả dụng " +
+                "(hiện có ${formatVnd(summary.balance)}, còn thiếu ${formatVnd(missing)}). " +
+                "Tin tặng miễn phí không cần điều kiện này.",
+            tone = StatusTone.WARNING,
+            icon = Icons.Outlined.Sell,
+        )
+        PrimaryButton(
+            text = "Nạp ${formatVnd(missing.coerceAtLeast(MIN_TOP_UP))} ngay",
+            onClick = { onTopUpAmount(missing) },
+            icon = Icons.Outlined.QrCode2,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
 @Composable
 private fun DepositRow(deposit: WalletDeposit, onClick: () -> Unit) {
-    val tone = when (deposit.status) {
-        DepositStatus.APPROVED -> StatusTone.SUCCESS
-        DepositStatus.PENDING -> StatusTone.WARNING
-        DepositStatus.REJECTED, DepositStatus.EXPIRED -> StatusTone.DANGER
+    val expired = deposit.isQrExpired()
+    val tone = when {
+        deposit.status == DepositStatus.APPROVED -> StatusTone.SUCCESS
+        deposit.status == DepositStatus.REJECTED -> StatusTone.DANGER
+        expired -> StatusTone.NEUTRAL
+        else -> StatusTone.WARNING
     }
+    val hint: Pair<String, Color>? = when {
+        deposit.status == DepositStatus.PENDING && deposit.isTransferConfirmed ->
+            "Đã báo chuyển khoản · Chờ admin duyệt" to MaterialTheme.colorScheme.primary
+        expired -> "Mã QR đã hết hạn · Bấm nếu bạn đã chuyển khoản" to MaterialTheme.colorScheme.onSurfaceVariant
+        deposit.status == DepositStatus.PENDING -> {
+            val until = deposit.expiresAt?.let { " · hiệu lực đến ${formatDateTime(it)}" }.orEmpty()
+            "Bấm để xem mã QR$until" to MaterialTheme.colorScheme.primary
+        }
+        else -> deposit.adminNote?.takeIf { it.isNotBlank() }?.let { it to MaterialTheme.colorScheme.onSurfaceVariant }
+    }
+    val approved = deposit.status == DepositStatus.APPROVED
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -333,52 +414,56 @@ private fun DepositRow(deposit: WalletDeposit, onClick: () -> Unit) {
         )
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                Text(
-                    text = deposit.depositCode,
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                StatusChip(text = deposit.status.label, tone = tone)
+                Text(text = deposit.depositCode, style = MaterialTheme.typography.titleSmall)
+                StatusChip(text = if (expired && deposit.status == DepositStatus.PENDING) "Hết hạn" else deposit.displayStatus, tone = tone)
             }
             Text(
-                text = deposit.createdAt?.let(::formatDateTime) ?: "",
+                text = formatDateTime(deposit.createdAt),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (deposit.status == DepositStatus.PENDING) {
+            hint?.let { (text, color) ->
                 Text(
-                    text = if (deposit.userConfirmedAt.isNullOrBlank()) "Bấm để xem mã QR chuyển khoản" else "Đã báo chuyển khoản · Chờ admin duyệt",
+                    text = text,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            } else if (!deposit.adminNote.isNullOrBlank()) {
-                Text(
-                    text = deposit.adminNote,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    color = color,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
         Text(
-            text = "+${formatVnd(deposit.amount)}",
+            text = if (approved) "+${formatVnd(deposit.creditedAmount ?: deposit.amount)}" else formatVnd(deposit.amount),
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
+            color = if (approved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
 
+private fun signedVnd(amount: Long): String = when {
+    amount > 0L -> "+${formatVnd(amount)}"
+    amount < 0L -> "-${formatVnd(-amount)}"
+    else -> formatVnd(0L)
+}
+
 @Composable
 private fun WalletTransactionRow(tx: WalletTransaction) {
+    val lockedDelta = tx.lockedDelta
+    // Giao dịch chỉ động vào phần tạm giữ (vd trừ phí sàn từ khoản đã giữ khi đơn hoàn tất): hiện số tiền của phần tạm giữ
+    val fromLockedOnly = tx.amount == 0L && lockedDelta != 0L
+    val shownAmount = if (fromLockedOnly) lockedDelta else tx.amount
     val amountColor = when {
-        tx.amount > 0L -> MaterialTheme.colorScheme.primary
-        tx.amount < 0L -> MaterialTheme.colorScheme.error
+        fromLockedOnly -> MaterialTheme.colorScheme.onSurfaceVariant
+        shownAmount > 0L -> MaterialTheme.colorScheme.primary
+        shownAmount < 0L -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val amountText = when {
-        tx.amount > 0L -> "+${formatVnd(tx.amount)}"
-        tx.amount < 0L -> "-${formatVnd(-tx.amount)}"
-        else -> "0 đ"
+    val lockedNote = when {
+        lockedDelta == 0L -> null
+        fromLockedOnly && lockedDelta < 0L -> "Trừ từ tiền đang tạm giữ"
+        fromLockedOnly -> "Cộng vào tiền tạm giữ"
+        lockedDelta > 0L -> "Chuyển sang tạm giữ ${formatVnd(lockedDelta)}"
+        else -> "Nhả tạm giữ ${formatVnd(-lockedDelta)}"
     }
     Column(
         modifier = Modifier
@@ -391,12 +476,12 @@ private fun WalletTransactionRow(tx: WalletTransaction) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = tx.type.label,
+                text = tx.displayType,
                 style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier.weight(1f),
             )
             Text(
-                text = amountText,
+                text = signedVnd(shownAmount),
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = amountColor,
             )
@@ -408,15 +493,23 @@ private fun WalletTransactionRow(tx: WalletTransaction) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        lockedNote?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = tx.createdAt?.let(::formatDateTime) ?: "",
+                text = formatDateTime(tx.createdAt),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
+            val lockedAfter = tx.lockedAfter?.takeIf { it > 0L }
             Text(
-                text = "Số dư: ${formatVnd(tx.balanceAfter)}",
+                text = "Khả dụng: ${formatVnd(tx.balanceAfter)}" + (lockedAfter?.let { " · Giữ: ${formatVnd(it)}" } ?: ""),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -431,9 +524,7 @@ private fun TopUpAmountSheet(
     amountDigits: String,
     error: String?,
     isSubmitting: Boolean,
-    bankName: String,
-    accountNo: String,
-    accountName: String,
+    summary: WalletSummary?,
     onAmountChange: (String) -> Unit,
     onQuickSelect: (Long) -> Unit,
     onSubmit: () -> Unit,
@@ -456,8 +547,13 @@ private fun TopUpAmountSheet(
             verticalArrangement = Arrangement.spacedBy(Space.md),
         ) {
             Text(text = "Nạp tiền vào ví (VietQR)", style = MaterialTheme.typography.titleLarge)
+            val account = summary?.takeIf { it.accountNo.isNotBlank() }
+                ?.let { listOf(it.bankName, it.accountNo, it.accountName).filter(String::isNotBlank).joinToString(" · ") }
+            val validity = summary?.depositExpireMinutes?.takeIf { it > 0 }
+                ?.let { " Mã QR có hiệu lực trong $it phút." }.orEmpty()
             InlineBanner(
-                text = "Chuyển khoản qua $bankName · $accountNo · $accountName. Hệ thống tạo mã QR sẵn số tiền và nội dung đối soát.",
+                text = (if (account != null) "Chuyển khoản tới $account. " else "") +
+                    "Hệ thống tạo mã QR có sẵn số tiền và nội dung chuyển khoản để đối soát.$validity",
                 tone = StatusTone.INFO,
                 icon = Icons.Outlined.QrCode2,
             )
@@ -466,8 +562,9 @@ private fun TopUpAmountSheet(
                 onValueChange = onAmountChange,
                 label = "Số tiền muốn nạp",
                 error = error,
-                supportingText = "Tối thiểu 10.000 đ",
+                supportingText = "Từ ${formatVnd(MIN_TOP_UP)} đến ${formatVnd(MAX_TOP_UP)}",
                 required = true,
+                imeAction = ImeAction.Done,
             )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(Space.xs),
@@ -481,6 +578,12 @@ private fun TopUpAmountSheet(
                     )
                 }
             }
+            // Nói rõ trước khi chuyển tiền: ví không rút ra được, chỉ trừ dần qua phí sàn
+            Text(
+                text = topUpUsageNote(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             PrimaryButton(
                 text = "Tạo mã VietQR",
                 onClick = onSubmit,
@@ -492,21 +595,39 @@ private fun TopUpAmountSheet(
     }
 }
 
-/** Bottom sheet hiển thị mã VietQR động + thông tin chuyển khoản MB 8603042005 HOANG LONG NGU. */
+/** Bottom sheet hiển thị mã VietQR động + thông tin chuyển khoản của một lệnh nạp. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun VietQrDepositSheet(
     deposit: WalletDeposit,
     isConfirming: Boolean,
+    error: String?,
     isSavingQr: Boolean,
     onSaveQr: () -> Unit,
     onCopy: (label: String, value: String) -> Unit,
     onConfirmWithoutProof: () -> Unit,
     onConfirmWithProof: (android.net.Uri) -> Unit,
+    onCreateNew: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val pickProof = rememberSingleImagePicker(onPicked = onConfirmWithProof)
+
+    // Cập nhật mốc "bây giờ" định kỳ để mã QR tự chuyển sang hết hạn khi sheet đang mở
+    var now by remember { mutableStateOf(Instant.now()) }
+    LaunchedEffect(deposit.id, deposit.expiresAt) {
+        while (true) {
+            delay(15_000)
+            now = Instant.now()
+        }
+    }
+    val expired = deposit.isQrExpired(now)
+    val isPendingLike = deposit.status == DepositStatus.PENDING || deposit.status == DepositStatus.EXPIRED
+    val reported = deposit.status == DepositStatus.PENDING && deposit.isTransferConfirmed
+    val pastExpiry = deposit.expiresAt?.let { now.isAfter(it) } == true
+    // Chỉ cho quét / lưu QR và sao chép STK, số tiền khi mã còn hiệu lực. Đã báo chuyển khoản mà mã quá hạn
+    // thì ẩn đi để người dùng không chuyển thêm lần nữa theo mã cũ.
+    val canTransfer = deposit.status == DepositStatus.PENDING && !pastExpiry
 
     ModalBottomSheet(
         onDismissRequest = { if (!isConfirming) onDismiss() },
@@ -524,54 +645,98 @@ private fun VietQrDepositSheet(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "Quét mã VietQR",
+                    text = if (canTransfer) "Quét mã VietQR" else "Mã nạp ${deposit.depositCode}",
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f),
                 )
                 StatusChip(
-                    text = deposit.status.label,
-                    tone = when (deposit.status) {
-                        DepositStatus.APPROVED -> StatusTone.SUCCESS
-                        DepositStatus.PENDING -> StatusTone.WARNING
-                        else -> StatusTone.DANGER
+                    text = if (expired) "Hết hạn" else deposit.displayStatus,
+                    tone = when {
+                        deposit.status == DepositStatus.APPROVED -> StatusTone.SUCCESS
+                        deposit.status == DepositStatus.REJECTED -> StatusTone.DANGER
+                        expired -> StatusTone.NEUTRAL
+                        else -> StatusTone.WARNING
                     },
                 )
             }
 
-            // Ảnh mã VietQR động từ img.vietqr.io + nút Lưu ảnh QR (tiện quét trên cùng 1 điện thoại)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(Radius.card))
-                    .background(Color.White)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(Radius.card))
-                    .padding(Space.sm),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(Space.xs),
-            ) {
-                AsyncImage(
-                    model = deposit.qrUrl,
-                    contentDescription = "Mã VietQR nạp tiền ${deposit.depositCode}",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxWidth(0.82f).aspectRatio(0.85f),
+            if (expired) {
+                // Mã hết hạn: không cho quét / lưu QR nữa để tránh chuyển khoản theo mã cũ
+                InlineBanner(
+                    title = "Mã QR đã hết hạn",
+                    text = "Đừng chuyển khoản theo mã này nữa, hãy tạo mã nạp mới. " +
+                        "Nếu bạn ĐÃ chuyển khoản trước đó, bấm \"Tôi đã chuyển khoản\" (nên kèm ảnh biên lai) để admin đối soát và cộng tiền.",
+                    tone = StatusTone.WARNING,
+                    icon = Icons.Outlined.WarningAmber,
                 )
-                SecondaryButton(
-                    text = "Lưu ảnh QR vào thư viện",
-                    onClick = onSaveQr,
-                    loading = isSavingQr,
-                    icon = Icons.Outlined.Download,
-                    modifier = Modifier.fillMaxWidth(),
+            } else if (reported) {
+                InlineBanner(
+                    title = "Đã báo chuyển khoản",
+                    text = "Admin sẽ đối soát sao kê và cộng tiền vào ví. Bạn sẽ nhận được thông báo khi lệnh được duyệt.",
+                    tone = StatusTone.SUCCESS,
+                    icon = Icons.Outlined.CheckCircle,
                 )
+            }
+
+            if (canTransfer) {
+                // Ảnh mã VietQR động + nút Lưu ảnh QR (tiện quét bằng app ngân hàng trên cùng 1 điện thoại)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(Radius.card))
+                        .background(Color.White)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(Radius.card))
+                        .padding(Space.sm),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Space.xs),
+                ) {
+                    AsyncImage(
+                        model = deposit.qrUrl,
+                        contentDescription = "Mã VietQR nạp tiền ${deposit.depositCode}",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxWidth(0.82f).aspectRatio(0.85f),
+                    )
+                    SecondaryButton(
+                        text = "Lưu ảnh QR vào thư viện",
+                        onClick = onSaveQr,
+                        loading = isSavingQr,
+                        icon = Icons.Outlined.Download,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (!reported) {
+                    deposit.expiresAt?.let { expiresAt ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Schedule,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = "Mã QR có hiệu lực đến ${formatDateTime(expiresAt)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
 
             // Bảng thông tin chuyển khoản kèm nút sao chép nhanh
             SectionCard {
-                CopyInfoLine(label = "Ngân hàng", value = "${deposit.bankName} (${deposit.bankCode})")
+                CopyInfoLine(
+                    label = "Ngân hàng",
+                    value = if (deposit.bankCode.isBlank()) deposit.bankName else "${deposit.bankName} (${deposit.bankCode})",
+                )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 CopyInfoLine(
                     label = "Số tài khoản",
                     value = deposit.accountNo,
-                    onCopy = { onCopy("số tài khoản", deposit.accountNo) },
+                    onCopy = if (canTransfer) ({ onCopy("số tài khoản", deposit.accountNo) }) else null,
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 CopyInfoLine(label = "Chủ tài khoản", value = deposit.accountName)
@@ -580,7 +745,7 @@ private fun VietQrDepositSheet(
                     label = "Số tiền",
                     value = formatVnd(deposit.amount),
                     valueColor = AppColors.Price,
-                    onCopy = { onCopy("số tiền", deposit.amount.toString()) },
+                    onCopy = if (canTransfer) ({ onCopy("số tiền", deposit.amount.toString()) }) else null,
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 CopyInfoLine(
@@ -591,34 +756,58 @@ private fun VietQrDepositSheet(
                 )
             }
 
-            if (deposit.status == DepositStatus.PENDING) {
-                InlineBanner(
-                    text = "Giữ nguyên nội dung chuyển khoản \"${deposit.transferContent}\" để quản trị viên đối soát và cộng tiền vào ví nhanh nhất.",
-                    tone = StatusTone.WARNING,
-                )
-                PrimaryButton(
-                    text = if (deposit.userConfirmedAt.isNullOrBlank()) "Tôi đã chuyển khoản" else "Cập nhật xác nhận chuyển khoản",
-                    onClick = onConfirmWithoutProof,
-                    loading = isConfirming,
-                    icon = Icons.Outlined.CheckCircle,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                SecondaryButton(
-                    text = if (deposit.proofImageUrl.isNullOrBlank()) "Đính kèm ảnh biên lai (tuỳ chọn)" else "Đổi ảnh biên lai",
-                    onClick = pickProof,
-                    enabled = !isConfirming,
-                    icon = Icons.Outlined.UploadFile,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else if (deposit.status == DepositStatus.APPROVED) {
-                InlineBanner(
-                    text = "Lệnh nạp này đã được duyệt và cộng ${formatVnd(deposit.amount)} vào ví của bạn.",
-                    tone = StatusTone.SUCCESS,
-                    icon = Icons.Outlined.CheckCircle,
-                )
-            } else {
-                InlineBanner(
-                    text = deposit.adminNote ?: "Lệnh nạp này đã bị từ chối hoặc hết hạn.",
+            when {
+                isPendingLike -> {
+                    // Lỗi báo chuyển khoản; lệnh đã được admin xử lý thì sheet tải lại và tự hiện trạng thái mới
+                    error?.let {
+                        InlineBanner(text = it, tone = StatusTone.DANGER, icon = Icons.Outlined.WarningAmber)
+                    }
+                    if (canTransfer && !reported) {
+                        InlineBanner(
+                            text = "Giữ nguyên nội dung chuyển khoản \"${deposit.transferContent}\" để quản trị viên đối soát và cộng tiền vào ví nhanh nhất.",
+                            tone = StatusTone.WARNING,
+                        )
+                    }
+                    // Đã báo rồi thì không cần báo lại (máy chủ chỉ ghi nhận lại giờ báo); vẫn cho bổ sung / đổi biên lai
+                    if (!reported) {
+                        PrimaryButton(
+                            text = "Tôi đã chuyển khoản",
+                            onClick = onConfirmWithoutProof,
+                            loading = isConfirming,
+                            icon = Icons.Outlined.CheckCircle,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    SecondaryButton(
+                        text = if (deposit.proofImageUrl.isNullOrBlank()) "Đính kèm ảnh biên lai (tuỳ chọn)" else "Đổi ảnh biên lai",
+                        onClick = pickProof,
+                        enabled = !isConfirming,
+                        loading = isConfirming && reported,
+                        icon = Icons.Outlined.UploadFile,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (expired) {
+                        SecondaryButton(
+                            text = "Tạo mã nạp mới",
+                            onClick = onCreateNew,
+                            enabled = !isConfirming,
+                            icon = Icons.Outlined.QrCode2,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+                deposit.status == DepositStatus.APPROVED -> {
+                    val credited = deposit.creditedAmount ?: deposit.amount
+                    InlineBanner(
+                        text = "Lệnh nạp đã được duyệt và cộng ${formatVnd(credited)} vào ví của bạn." +
+                            if (credited != deposit.amount) " (Yêu cầu ${formatVnd(deposit.amount)}; admin cộng theo số tiền thực nhận.)" else "",
+                        tone = StatusTone.SUCCESS,
+                        icon = Icons.Outlined.CheckCircle,
+                    )
+                }
+                else -> InlineBanner(
+                    title = "Lệnh nạp bị từ chối",
+                    text = deposit.adminNote ?: "Admin không tìm thấy khoản chuyển khớp với lệnh này. Liên hệ hỗ trợ nếu bạn đã chuyển tiền.",
                     tone = StatusTone.DANGER,
                 )
             }
@@ -652,7 +841,7 @@ private fun CopyInfoLine(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = value,
+                text = value.ifBlank { "—" },
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                 color = valueColor,
             )

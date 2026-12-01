@@ -18,7 +18,6 @@ import com.chodocu.app.data.model.Category
 import com.chodocu.app.data.model.ChatMessage
 import com.chodocu.app.data.model.Conversation
 import com.chodocu.app.data.model.DepositStatus
-import com.chodocu.app.data.model.FeePreview
 import com.chodocu.app.data.model.MessageType
 import com.chodocu.app.data.model.Order
 import com.chodocu.app.data.model.OrderStatus
@@ -133,21 +132,14 @@ internal fun JsonObject.toOrder(): Order {
         platformFeeAmount = longOrNull("platformFeeAmount"),
         finalSellerAmount = longOrNull("finalSellerAmount"),
         finalBuyerAmount = longOrNull("finalBuyerAmount"),
+        // Máy chủ luôn trả "CASH"; giá trị lạ (vd "WALLET" của bản cũ) cũng đọc thành CASH
         paymentMethod = PaymentMethod.fromApi(stringOrNull("paymentMethod")),
-        paymentStatus = stringOrNull("paymentStatus"),
+        // Giữ nguyên chuỗi (kể cả giá trị lạ / đã bỏ như ESCROW_LOCKED): giao diện chỉ phân biệt các giá trị nó biết
+        paymentStatus = stringOrNull("paymentStatus")?.uppercase(),
         createdAt = parseServerInstant(stringOrNull("createdAtIso")),
         completedAt = parseServerInstant(stringOrNull("completedAtIso")),
     )
 }
-
-internal fun JsonObject.toFeePreview() = FeePreview(
-    feeEnabled = boolean("feeEnabled"),
-    feeRatePercent = stringOrNull("feeRatePercent"),
-    platformFee = long("platformFeeAmount"),
-    sellerReceive = long("sellerReceiveAmount"),
-    buyerPay = long("buyerPayAmount"),
-    feePayer = stringOrNull("feePayer"),
-)
 
 internal fun JsonObject.toChatMessage() = ChatMessage(
     id = long("id"),
@@ -190,41 +182,63 @@ internal fun JsonObject.toNotification() = AppNotification(
     createdAt = parseServerInstant(stringOrNull("createdAtIso")),
 )
 
-internal fun JsonObject.toWalletSummary() = WalletSummary(
-    balance = long("balance"),
-    lockedBalance = long("lockedBalance"),
-    bankCode = stringOrNull("bankCode") ?: "MB",
-    bankName = stringOrNull("bankName") ?: "MB Bank",
-    accountNo = stringOrNull("accountNo") ?: "8603042005",
-    accountName = stringOrNull("accountName") ?: "HOANG LONG NGU",
-    pendingDeposits = array("pendingDeposits").objects().map { it.toWalletDeposit() },
-    recentTransactions = array("recentTransactions").objects().map { it.toWalletTransaction() },
-)
+/*
+ * Ví: tài khoản nhận tiền nạp lấy hoàn toàn từ máy chủ, không có giá trị dự phòng cài cứng trong app
+ * (cài cứng mà máy chủ đổi tài khoản thì người dùng sẽ chuyển nhầm tiền).
+ * Ví không có rút tiền: các trường rút tiền của máy chủ cũ (recentWithdrawals...) nếu còn gửi thì bị bỏ qua.
+ */
+internal fun JsonObject.toWalletSummary(): WalletSummary {
+    val balance = long("balance")
+    val lockedBalance = long("lockedBalance")
+    val minBalanceToPost = long("minBalanceToPost")
+    // Bản máy chủ cũ chỉ có "pendingDeposits" (cùng nội dung với "recentDeposits")
+    val deposits = array("recentDeposits").takeIf { has("recentDeposits") } ?: array("pendingDeposits")
+    return WalletSummary(
+        balance = balance,
+        lockedBalance = lockedBalance,
+        totalBalance = longOrNull("totalBalance") ?: (balance + lockedBalance),
+        bankCode = string("bankCode"),
+        bankName = string("bankName"),
+        accountNo = string("accountNo"),
+        accountName = string("accountName"),
+        recentDeposits = deposits.objects().map { it.toWalletDeposit() },
+        recentTransactions = array("recentTransactions").objects().map { it.toWalletTransaction() },
+        minBalanceToPost = minBalanceToPost,
+        canPostListing = boolean("canPostListing", default = minBalanceToPost <= 0L || balance >= minBalanceToPost),
+        depositExpireMinutes = int("depositExpireMinutes"),
+    )
+}
 
 internal fun JsonObject.toWalletDeposit() = WalletDeposit(
     id = long("id"),
     depositCode = string("depositCode"),
     amount = long("amount"),
-    bankCode = stringOrNull("bankCode") ?: "MB",
-    bankName = stringOrNull("bankName") ?: "MB Bank",
-    accountNo = stringOrNull("accountNo") ?: "8603042005",
-    accountName = stringOrNull("accountName") ?: "HOANG LONG NGU",
+    creditedAmount = longOrNull("creditedAmount"),
+    bankCode = string("bankCode"),
+    bankName = string("bankName"),
+    accountNo = string("accountNo"),
+    accountName = string("accountName"),
     transferContent = string("transferContent"),
     qrUrl = string("qrUrl"),
     proofImageUrl = stringOrNull("proofImageUrl"),
     status = DepositStatus.fromApi(stringOrNull("status")),
+    statusLabel = stringOrNull("statusLabel"),
     adminNote = stringOrNull("adminNote"),
-    userConfirmedAt = stringOrNull("userConfirmedAt"),
+    userConfirmedAt = stringOrNull("userConfirmedAtIso") ?: stringOrNull("userConfirmedAt"),
     createdAt = parseServerInstant(stringOrNull("createdAtIso")),
     expiresAt = parseServerInstant(stringOrNull("expiresAtIso")),
 )
 
+/** Loại giao dịch lạ (máy chủ mới thêm) vẫn đọc được: hiện theo nhãn [WalletTransaction.typeLabel] của máy chủ. */
 internal fun JsonObject.toWalletTransaction() = WalletTransaction(
     id = long("id"),
     type = WalletTxType.fromApi(stringOrNull("type")),
+    typeLabel = stringOrNull("typeLabel"),
     amount = long("amount"),
     balanceBefore = long("balanceBefore"),
     balanceAfter = long("balanceAfter"),
+    lockedBefore = longOrNull("lockedBefore"),
+    lockedAfter = longOrNull("lockedAfter"),
     referenceType = stringOrNull("referenceType"),
     referenceId = longOrNull("referenceId"),
     description = stringOrNull("description"),

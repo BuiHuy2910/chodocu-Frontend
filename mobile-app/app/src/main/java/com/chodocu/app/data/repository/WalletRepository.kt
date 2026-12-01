@@ -4,7 +4,10 @@ import com.chodocu.app.data.model.WalletDeposit
 import com.chodocu.app.data.model.WalletSummary
 import com.chodocu.app.data.model.WalletTransaction
 
-/** Quản lý ví tiền và nạp tiền VietQR của người dùng. */
+/**
+ * Quản lý ví tiền của người bán: nạp tiền VietQR và lịch sử giao dịch.
+ * Không có rút tiền: tiền trong ví chỉ bị trừ dần qua phí sàn (hoặc admin điều chỉnh).
+ */
 interface WalletRepository {
     suspend fun getMyWallet(): WalletSummary
     suspend fun createDeposit(amount: Long): WalletDeposit

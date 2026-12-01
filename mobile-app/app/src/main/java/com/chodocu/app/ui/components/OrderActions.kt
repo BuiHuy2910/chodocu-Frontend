@@ -22,9 +22,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.chodocu.app.core.formatMeetupTime
+import com.chodocu.app.core.formatVnd
 import com.chodocu.app.data.model.Order
 import com.chodocu.app.data.model.OrderStatus
-import com.chodocu.app.data.model.PaymentMethod
+import com.chodocu.app.data.model.PaymentStatuses
 import com.chodocu.app.data.repository.OrderRepository
 import com.chodocu.app.ui.theme.Space
 
@@ -32,23 +33,22 @@ import com.chodocu.app.ui.theme.Space
  * Các thao tác trên một đơn đặt mua (dùng chung cho màn Giao dịch và màn Chat).
  * - ACCEPT / DECLINE: người bán trả lời yêu cầu đang chờ.
  * - CANCEL: hủy theo vai trò (người mua hủy, người bán từ chối) khi đơn chưa kết thúc.
- * - COMPLETE / DISPUTE: một trong hai bên xác nhận xong hoặc khiếu nại khi đã chốt hẹn.
+ * - COMPLETE / DISPUTE: xác nhận xong hoặc khiếu nại khi đã chốt hẹn.
  */
 enum class OrderAction { ACCEPT, DECLINE, CANCEL, COMPLETE, DISPUTE }
 
-/** Những thao tác mình được làm với đơn ở trạng thái hiện tại (theo quy tắc của máy chủ). */
+/**
+ * Những thao tác mình được làm với đơn ở trạng thái hiện tại — khớp OrderService của backend:
+ * - Chờ xác nhận: người mua hủy yêu cầu; người bán chấp nhận hoặc từ chối.
+ * - Đã chốt hẹn: cả hai bên đều được xác nhận xong, hủy hẹn hoặc khiếu nại (hai bên tự trả tiền trực tiếp).
+ * - Đang khiếu nại / đã kết thúc: không thao tác được (quản trị viên xử lý khiếu nại).
+ */
 fun Order.availableActions(myUserId: Long): List<OrderAction> {
     val isBuyer = isBuyer(myUserId)
     return when (status) {
         OrderStatus.PENDING -> if (isBuyer) listOf(OrderAction.CANCEL) else listOf(OrderAction.ACCEPT, OrderAction.DECLINE)
-        OrderStatus.ACCEPTED -> if (paymentMethod == PaymentMethod.WALLET && !isBuyer) {
-            // An toàn Escrow: đơn trả bằng Ví chỉ người mua mới được xác nhận đã nhận hàng để giải ngân
-            listOf(OrderAction.CANCEL, OrderAction.DISPUTE)
-        } else {
-            listOf(OrderAction.COMPLETE, OrderAction.CANCEL, OrderAction.DISPUTE)
-        }
-        OrderStatus.DISPUTED -> listOf(OrderAction.CANCEL)
-        OrderStatus.COMPLETED, OrderStatus.REJECTED, OrderStatus.CANCELLED -> emptyList()
+        OrderStatus.ACCEPTED -> listOf(OrderAction.COMPLETE, OrderAction.CANCEL, OrderAction.DISPUTE)
+        OrderStatus.DISPUTED, OrderStatus.COMPLETED, OrderStatus.REJECTED, OrderStatus.CANCELLED -> emptyList()
     }
 }
 
@@ -150,13 +150,9 @@ private fun OrderOverflowMenu(order: Order, actions: List<OrderAction>, enabled:
 fun OrderAction.label(order: Order): String = when (this) {
     OrderAction.ACCEPT -> "Chấp nhận"
     OrderAction.DECLINE -> "Từ chối"
-    OrderAction.COMPLETE -> if (order.paymentMethod == PaymentMethod.WALLET) "Đã nhận hàng & giải ngân" else "Đã giao dịch xong"
+    OrderAction.COMPLETE -> "Đã giao dịch xong"
     OrderAction.DISPUTE -> "Khiếu nại"
-    OrderAction.CANCEL -> when (order.status) {
-        OrderStatus.PENDING -> "Hủy yêu cầu"
-        OrderStatus.DISPUTED -> "Hủy giao dịch"
-        else -> "Hủy hẹn"
-    }
+    OrderAction.CANCEL -> if (order.status == OrderStatus.PENDING) "Hủy yêu cầu" else "Hủy hẹn"
 }
 
 /** Câu báo sau khi thao tác thành công. */
@@ -181,6 +177,50 @@ suspend fun OrderRepository.perform(action: OrderAction, order: Order, myUserId:
 }
 
 /**
+ * Nội dung hộp thoại xác nhận [action] (hàm thuần để kiểm thử được).
+ * Phí sàn là chuyện giữa người bán và sàn: chỉ người bán thấy nhắc tới phí sàn / ví. Người mua trả tiền
+ * trực tiếp cho người bán và không mất phí nên hộp thoại của người mua không nói gì về phí hay ví.
+ */
+internal fun Order.actionMessage(action: OrderAction, myUserId: Long): String {
+    // Phí sàn của đơn, chỉ tính khi mình là người bán (null = không nhắc tới phí)
+    val sellerFee = (platformFeeAmount ?: 0L).takeIf { it > 0L && !isBuyer(myUserId) }
+    // Phí đang tạm giữ trong ví người bán (đơn đã chấp nhận)
+    val heldFee = sellerFee?.takeIf { paymentStatus == PaymentStatuses.FEE_HELD }
+    return when (action) {
+        OrderAction.ACCEPT -> buildString {
+            append("Hai bên sẽ gặp nhau")
+            meetupLocation?.let { append(" tại $it") }
+            meetupTime?.let { append(" lúc ${formatMeetupTime(it)}") }
+            append(". Các yêu cầu khác đang chờ cho món đồ này sẽ tự động bị từ chối.")
+            sellerFee?.let { fee ->
+                append("\n\nSàn sẽ tạm giữ phí sàn ${formatVnd(fee)} từ ví của bạn, ")
+                append("chỉ trừ khi đơn hoàn thành và trả lại nếu đơn bị hủy. ")
+                append("Ví cần có đủ ${formatVnd(fee)} số dư khả dụng để chấp nhận.")
+            }
+        }
+        OrderAction.COMPLETE -> buildString {
+            append("Chỉ xác nhận khi hai bên đã gặp mặt, kiểm tra hàng và thanh toán đầy đủ.")
+            sellerFee?.let { fee ->
+                // Đơn cũ chấp nhận trước khi có giữ phí: máy chủ trừ thẳng vào số dư khả dụng
+                val from = if (heldFee != null) " đang tạm giữ" else ""
+                append(" Phí sàn ${formatVnd(fee)}$from sẽ được trừ khỏi ví của bạn.")
+            }
+        }
+        OrderAction.DECLINE -> "Người mua sẽ nhận được thông báo kèm lý do."
+        OrderAction.CANCEL -> buildString {
+            append("Người kia sẽ nhận được thông báo.")
+            if (status == OrderStatus.ACCEPTED) append(" Tin đăng sẽ mở bán lại.")
+            heldFee?.let { append(" Phí sàn ${formatVnd(it)} đang tạm giữ sẽ được trả lại ví của bạn.") }
+        }
+        OrderAction.DISPUTE -> buildString {
+            append("Quản trị viên sẽ xem xét và liên hệ hai bên. Hãy mô tả rõ vấn đề. ")
+            append("Trong lúc khiếu nại, hai bên không tự hủy hay hoàn tất đơn được.")
+            if (heldFee != null) append(" Phí sàn đang tạm giữ được giữ nguyên cho tới khi có kết quả.")
+        }
+    }
+}
+
+/**
  * Hộp thoại xác nhận trước khi thực hiện [action]. [onConfirm] nhận lý do (chuỗi rỗng nếu không cần).
  * Nơi gọi tự đóng hộp thoại trong onConfirm / onDismiss.
  */
@@ -193,29 +233,25 @@ fun OrderActionDialog(
     onDismiss: () -> Unit,
 ) {
     val isBuyer = order.isBuyer(myUserId)
+    val message = order.actionMessage(action, myUserId)
     when (action) {
         OrderAction.ACCEPT -> ConfirmDialog(
             title = "Chấp nhận yêu cầu mua?",
-            message = buildString {
-                append("Hai bên sẽ gặp nhau")
-                order.meetupLocation?.let { append(" tại $it") }
-                order.meetupTime?.let { append(" lúc ${formatMeetupTime(it)}") }
-                append(". Các yêu cầu khác đang chờ cho món đồ này sẽ tự động bị từ chối.")
-            },
+            message = message,
             confirmText = "Chấp nhận",
             onConfirm = { onConfirm("") },
             onDismiss = onDismiss,
         )
         OrderAction.COMPLETE -> ConfirmDialog(
             title = "Xác nhận đã giao dịch xong?",
-            message = "Chỉ xác nhận khi hai bên đã gặp mặt, kiểm tra hàng và thanh toán đầy đủ.",
+            message = message,
             confirmText = "Xác nhận",
             onConfirm = { onConfirm("") },
             onDismiss = onDismiss,
         )
         OrderAction.DECLINE -> ReasonDialog(
             title = "Từ chối yêu cầu mua",
-            message = "Người mua sẽ nhận được thông báo kèm lý do.",
+            message = message,
             label = "Lý do (không bắt buộc)",
             confirmText = "Từ chối",
             destructive = true,
@@ -225,7 +261,7 @@ fun OrderActionDialog(
         )
         OrderAction.CANCEL -> ReasonDialog(
             title = action.label(order),
-            message = "Người kia sẽ nhận được thông báo. Tin đăng sẽ mở bán lại nếu hai bên đã chốt hẹn.",
+            message = message,
             label = "Lý do (không bắt buộc)",
             confirmText = "Xác nhận hủy",
             destructive = true,
@@ -239,7 +275,7 @@ fun OrderActionDialog(
         )
         OrderAction.DISPUTE -> ReasonDialog(
             title = "Khiếu nại giao dịch",
-            message = "Quản trị viên sẽ xem xét và liên hệ hai bên. Hãy mô tả rõ vấn đề.",
+            message = message,
             label = "Mô tả vấn đề",
             confirmText = "Gửi khiếu nại",
             required = true,

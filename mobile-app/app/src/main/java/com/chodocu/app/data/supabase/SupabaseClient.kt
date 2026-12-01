@@ -127,7 +127,8 @@ class SupabaseClient(private val session: SessionManager) {
     }
 
     private fun kindOfHint(hint: String): Kind? = when (hint) {
-        "VALIDATION", "WRONG_CREDENTIALS" -> Kind.VALIDATION
+        // INSUFFICIENT_BALANCE: ví chưa đủ số dư tối thiểu để đăng bài bán
+        "VALIDATION", "WRONG_CREDENTIALS", "INSUFFICIENT_BALANCE" -> Kind.VALIDATION
         "FORBIDDEN", "ACCOUNT_LOCKED" -> Kind.FORBIDDEN
         "CONFLICT", "EMAIL_EXISTS" -> Kind.CONFLICT
         "NOT_FOUND" -> Kind.NOT_FOUND

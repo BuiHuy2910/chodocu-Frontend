@@ -85,7 +85,6 @@ fun MainNavHost(
                 onOpenChat = { partnerId, productId, partnerName -> openChat(partnerId, productId, partnerName) },
                 onEditProduct = editProduct,
                 onOpenOrders = openOrders,
-                onOpenWallet = openWallet,
             )
         }
         composable(
@@ -106,6 +105,7 @@ fun MainNavHost(
                         launchSingleTop = true
                     }
                 },
+                onOpenWallet = openWallet,
             )
         }
         composable(
@@ -115,6 +115,7 @@ fun MainNavHost(
             PostEditorScreen(
                 onClose = back,
                 onSubmitted = { _ -> navController.popBackStack() },
+                onOpenWallet = openWallet,
             )
         }
 

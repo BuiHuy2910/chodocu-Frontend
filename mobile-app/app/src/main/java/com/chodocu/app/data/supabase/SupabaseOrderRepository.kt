@@ -1,13 +1,12 @@
 package com.chodocu.app.data.supabase
 
 import com.chodocu.app.core.toMeetupString
-import com.chodocu.app.data.model.FeePreview
 import com.chodocu.app.data.model.Order
 import com.chodocu.app.data.model.OrderInput
 import com.chodocu.app.data.model.OrderRole
 import com.chodocu.app.data.repository.OrderRepository
 
-/** Đơn đặt mua qua các hàm api_place_order, api_my_orders, api_update_order, api_fee_preview. */
+/** Đơn đặt mua qua các hàm api_place_order, api_my_orders, api_update_order. */
 class SupabaseOrderRepository(private val client: SupabaseClient) : OrderRepository {
 
     override suspend fun placeOrder(input: OrderInput): Order =
@@ -32,9 +31,6 @@ class SupabaseOrderRepository(private val client: SupabaseClient) : OrderReposit
     override suspend fun completeOrder(orderId: Long): Order = updateOrder(orderId, "COMPLETE")
 
     override suspend fun disputeOrder(orderId: Long, reason: String): Order = updateOrder(orderId, "DISPUTE", reason)
-
-    override suspend fun previewFee(amount: Long): FeePreview =
-        client.callObject("api_fee_preview", "p_amount" to amount, authenticated = false).toFeePreview()
 
     /** Một hàm SQL xử lý mọi thao tác trên đơn: ACCEPT / REJECT / CANCEL / COMPLETE / DISPUTE. */
     private suspend fun updateOrder(orderId: Long, action: String, reason: String? = null): Order =

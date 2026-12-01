@@ -1,6 +1,5 @@
 package com.chodocu.app.data.repository
 
-import com.chodocu.app.data.model.FeePreview
 import com.chodocu.app.data.model.Order
 import com.chodocu.app.data.model.OrderInput
 import com.chodocu.app.data.model.OrderRole
@@ -12,7 +11,10 @@ interface OrderRepository {
     /** BUYER = đơn tôi mua, SELLER = đơn người khác mua đồ của tôi. Mới nhất trước. */
     suspend fun getOrders(role: OrderRole): List<Order>
 
-    /** Người bán chấp nhận (PENDING -> ACCEPTED). */
+    /**
+     * Người bán chấp nhận (PENDING -> ACCEPTED). Máy chủ tạm giữ phí sàn của đơn từ số dư khả dụng của
+     * người bán và báo lỗi (kèm lời nhắc nạp tiền) nếu ví không đủ.
+     */
     suspend fun acceptOrder(orderId: Long): Order
 
     /** Người bán từ chối / hủy hẹn. */
@@ -26,6 +28,4 @@ interface OrderRepository {
 
     /** Báo có vấn đề để admin xử lý (chỉ khi đơn đang ACCEPTED). */
     suspend fun disputeOrder(orderId: Long, reason: String): Order
-
-    suspend fun previewFee(amount: Long): FeePreview
 }

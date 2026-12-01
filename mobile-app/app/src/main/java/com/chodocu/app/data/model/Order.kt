@@ -53,10 +53,17 @@ data class Order(
     val productImage: String?,
     val productPrice: Long,
     val productStatus: ProductStatus?,
+    /** Phí sàn người bán trả cho đơn này (chốt lúc tạo đơn, trừ vào ví người bán). */
     val platformFeeAmount: Long?,
+    /** Người bán thực nhận sau phí sàn (= giá chốt - phí sàn). */
     val finalSellerAmount: Long?,
+    /** Người mua trả (= giá chốt: người mua không mất phí sàn). */
     val finalBuyerAmount: Long?,
     val paymentMethod: PaymentMethod = PaymentMethod.CASH,
+    /**
+     * Trạng thái phí sàn của đơn: PENDING_PAYMENT, FEE_HELD, COMPLETED, WAIVED, FEE_RELEASED, CANCELLED
+     * (dữ liệu cũ có thể là PENDING). Giữ dạng chuỗi để giá trị lạ không làm app lỗi (xem [PaymentStatuses]).
+     */
     val paymentStatus: String? = null,
     val createdAt: Instant?,
     val completedAt: Instant?,
@@ -67,22 +74,30 @@ data class Order(
     fun partnerOf(userId: Long): UserSummary = if (isBuyer(userId)) seller else buyer
 }
 
-/** Dữ liệu gửi khi đặt mua. Điểm hẹn và giờ hẹn do người mua tự chọn. */
+/**
+ * Dữ liệu gửi khi đặt mua. Điểm hẹn và giờ hẹn do người mua tự chọn.
+ * Không có lựa chọn cách thanh toán: người mua luôn trả trực tiếp cho người bán khi gặp mặt.
+ */
 data class OrderInput(
     val productId: Long,
     val offeredPrice: Long,
     val meetupLocation: String,
     val meetupTime: LocalDateTime,
     val note: String?,
-    val paymentMethod: PaymentMethod = PaymentMethod.CASH,
 )
 
-/** Xem trước phí sàn trước khi đặt mua. */
-data class FeePreview(
-    val feeEnabled: Boolean,
-    val feeRatePercent: String?,
-    val platformFee: Long,
-    val sellerReceive: Long,
-    val buyerPay: Long,
-    val feePayer: String?,
-)
+/** Các giá trị order_requests.payment_status (trạng thái phí sàn của đơn) mà app cần phân biệt. */
+object PaymentStatuses {
+    /** Dữ liệu cũ trước khi có ví (tương đương PENDING_PAYMENT). */
+    const val LEGACY_PENDING = "PENDING"
+    /** Chưa giữ phí sàn (đơn chờ người bán chấp nhận). */
+    const val PENDING_PAYMENT = "PENDING_PAYMENT"
+    /** Phí sàn đang tạm giữ trong ví người bán (đơn đã chấp nhận, phí > 0). */
+    const val FEE_HELD = "FEE_HELD"
+    /** Đơn hoàn tất: đã trừ phí sàn đang giữ. */
+    const val COMPLETED = "COMPLETED"
+    /** Đơn không mất phí sàn (phí = 0 hoặc admin miễn phí). */
+    const val WAIVED = "WAIVED"
+    /** Đơn bị hủy sau khi đã giữ phí: phí đã trả lại ví người bán. */
+    const val FEE_RELEASED = "FEE_RELEASED"
+}
