@@ -16,6 +16,8 @@ object Validators {
     const val TITLE_MAX = 120
     const val DESCRIPTION_MAX = 3000
     const val NOTE_MAX = 255
+    const val MEETUP_LOCATION_MAX = 255
+    const val PICKUP_SPOT_MAX = 255
     const val BIO_MAX = 500
     const val MESSAGE_MAX = 1000
     const val MAX_IMAGES = 5
@@ -80,6 +82,28 @@ object Validators {
         value > MAX_PRICE -> "Giá bán quá lớn"
         else -> null
     }
+
+    /** Tỉnh / Thành phố bắt buộc ([provinceId] null = chưa chọn). Cùng câu báo với máy chủ. */
+    fun province(provinceId: Long?): String? =
+        if (provinceId == null) "Vui lòng chọn Tỉnh / Thành phố" else null
+
+    /** Phường / Xã bắt buộc ([wardId] null = chưa chọn, hoặc chưa chọn tỉnh nên chưa có danh sách). Cùng câu báo với máy chủ. */
+    fun ward(wardId: Long?): String? =
+        if (wardId == null) "Vui lòng chọn Phường / Xã" else null
+
+    /** Địa điểm hẹn gặp của đơn đặt mua / tin nhắn hẹn gặp (văn bản tự nhập): bắt buộc, tối đa [MEETUP_LOCATION_MAX] ký tự. */
+    fun meetupLocation(value: String): String? {
+        val location = value.trim()
+        return when {
+            location.isEmpty() -> "Vui lòng nhập địa điểm hẹn gặp."
+            location.length > MEETUP_LOCATION_MAX -> "Địa điểm hẹn gặp tối đa $MEETUP_LOCATION_MAX ký tự."
+            else -> null
+        }
+    }
+
+    /** Địa điểm giao dịch cụ thể của tin đăng: tùy chọn (để trống được), chỉ giới hạn tối đa [PICKUP_SPOT_MAX] ký tự. */
+    fun pickupSpot(value: String): String? =
+        if (value.trim().length > PICKUP_SPOT_MAX) "Địa điểm giao dịch tối đa $PICKUP_SPOT_MAX ký tự" else null
 
     /** Chuẩn hóa số điện thoại trước khi gửi lên máy chủ (bỏ khoảng trắng). */
     fun normalizePhone(value: String): String = value.trim().replace(" ", "")

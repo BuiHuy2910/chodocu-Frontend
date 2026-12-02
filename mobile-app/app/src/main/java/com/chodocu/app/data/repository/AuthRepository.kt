@@ -21,6 +21,12 @@ interface AuthRepository {
 
     suspend fun updateProfile(input: ProfileInput): User
 
+    /**
+     * Chỉ cập nhật khu vực (Tỉnh / Thành phố + Phường / Xã), các thông tin hồ sơ khác giữ nguyên.
+     * Dùng cho tài khoản cũ chưa có khu vực ("Cập nhật khu vực của bạn"). Gọi cùng API cập nhật hồ sơ.
+     */
+    suspend fun updateLocation(provinceId: Long, wardId: Long): User
+
     /** Đổi ảnh đại diện (null = gỡ ảnh, app sẽ hiện chữ cái đầu tên). */
     suspend fun updateAvatar(avatarUrl: String?): User
 

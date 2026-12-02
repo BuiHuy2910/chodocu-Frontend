@@ -21,7 +21,6 @@ import com.chodocu.app.data.model.OrderStatus
 import com.chodocu.app.data.model.Product
 import com.chodocu.app.data.model.ProductCondition
 import com.chodocu.app.data.model.ProductStatus
-import com.chodocu.app.data.model.University
 import com.chodocu.app.data.model.User
 import com.chodocu.app.data.model.UserRole
 import com.chodocu.app.data.model.UserSummary
@@ -30,6 +29,7 @@ import com.google.gson.JsonObject
 /*
  * Đổi JSON (khóa snake_case do các hàm api_* trả về) thành model của app.
  * Tên khóa khớp với phần "DỰNG JSON TRẢ VỀ CHO APP" trong supabase_direct_setup.sql.
+ * Khu vực (province_*, ward_*) chỉ được đọc nếu JSON có sẵn; các hàm api_* cũ chưa trả về nên thường là null.
  */
 
 internal fun JsonObject.toUser() = User(
@@ -41,9 +41,10 @@ internal fun JsonObject.toUser() = User(
     bio = stringOrNull("bio"),
     dormArea = stringOrNull("dorm_area"),
     role = UserRole.fromApi(stringOrNull("role")),
-    universityId = longOrNull("university_id"),
-    universityName = stringOrNull("university_name"),
-    universityShortName = stringOrNull("university_short_name"),
+    provinceId = longOrNull("province_id"),
+    provinceName = stringOrNull("province_name"),
+    wardId = longOrNull("ward_id"),
+    wardName = stringOrNull("ward_name"),
     rating = doubleOrNull("rating"),
     completedDeals = int("completed_deals"),
 )
@@ -52,13 +53,6 @@ internal fun JsonObject.toCategory() = Category(
     id = long("id"),
     name = string("name"),
     icon = stringOrNull("icon"),
-)
-
-internal fun JsonObject.toUniversity() = University(
-    id = long("id"),
-    name = string("name"),
-    shortName = string("short_name"),
-    meetupSpots = University.parseSpots(stringOrNull("safe_meetup_spots")),
 )
 
 internal fun JsonObject.toProduct() = Product(
@@ -80,14 +74,14 @@ internal fun JsonObject.toProduct() = Product(
     isFavorited = boolean("is_favorited"),
     categoryId = longOrNull("category_id"),
     categoryName = stringOrNull("category_name"),
-    universityId = longOrNull("university_id"),
-    universityName = stringOrNull("university_name"),
-    universityShortName = stringOrNull("university_short_name"),
+    provinceId = longOrNull("province_id"),
+    provinceName = stringOrNull("province_name"),
+    wardId = longOrNull("ward_id"),
+    wardName = stringOrNull("ward_name"),
     seller = UserSummary(
         id = long("seller_id"),
         fullName = string("seller_name"),
         avatarUrl = stringOrNull("seller_avatar_url"),
-        universityShortName = stringOrNull("seller_university_short_name"),
         rating = doubleOrNull("seller_rating"),
         completedDeals = int("seller_completed_deals"),
     ),

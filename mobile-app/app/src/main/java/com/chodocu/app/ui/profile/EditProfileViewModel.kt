@@ -6,10 +6,10 @@ import com.chodocu.app.core.Validators
 import com.chodocu.app.core.safeCall
 import com.chodocu.app.data.common.toUserMessage
 import com.chodocu.app.data.model.ProfileInput
-import com.chodocu.app.data.model.University
 import com.chodocu.app.data.repository.AuthRepository
-import com.chodocu.app.data.repository.CatalogRepository
 import com.chodocu.app.data.session.SessionManager
+import com.chodocu.app.ui.components.LocationSelection
+import com.chodocu.app.ui.components.locationSelection
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,9 +20,10 @@ import kotlinx.coroutines.launch
 data class EditProfileErrors(
     val fullName: String? = null,
     val phone: String? = null,
-    val university: String? = null,
+    val province: String? = null,
+    val ward: String? = null,
 ) {
-    val hasAny: Boolean get() = fullName != null || phone != null || university != null
+    val hasAny: Boolean get() = fullName != null || phone != null || province != null || ward != null
 }
 
 /** Trạng thái form sửa hồ sơ. Email chỉ để xem, không đổi được. */
@@ -30,12 +31,10 @@ data class EditProfileUiState(
     val email: String = "",
     val fullName: String = "",
     val phone: String = "",
-    val university: University? = null,
+    /** Khu vực điền sẵn từ hồ sơ; tài khoản cũ chỉ có tỉnh (hoặc chưa có gì) thì phải chọn nốt trước khi lưu. */
+    val location: LocationSelection = LocationSelection(),
     val dormArea: String = "",
     val bio: String = "",
-    val universities: List<University> = emptyList(),
-    val isLoadingUniversities: Boolean = true,
-    val universitiesError: String? = null,
     val errors: EditProfileErrors = EditProfileErrors(),
     /** Đã sửa gì đó chưa lưu (để hỏi lại khi thoát). */
     val isDirty: Boolean = false,
@@ -46,7 +45,6 @@ data class EditProfileUiState(
 
 class EditProfileViewModel(
     private val auth: AuthRepository,
-    private val catalog: CatalogRepository,
     session: SessionManager,
 ) : ViewModel() {
 
@@ -58,42 +56,27 @@ class EditProfileViewModel(
             email = user?.email.orEmpty(),
             fullName = user?.fullName.orEmpty(),
             phone = user?.phone.orEmpty(),
+            location = user?.locationSelection() ?: LocationSelection(),
             dormArea = user?.dormArea.orEmpty(),
             bio = user?.bio.orEmpty(),
         )
     )
     val uiState: StateFlow<EditProfileUiState> = _uiState.asStateFlow()
 
-    init {
-        loadUniversities()
-    }
-
-    fun loadUniversities() {
-        _uiState.update { it.copy(isLoadingUniversities = true, universitiesError = null) }
-        viewModelScope.launch {
-            safeCall { catalog.getUniversities() }
-                .onSuccess { list ->
-                    _uiState.update { state ->
-                        state.copy(
-                            universities = list,
-                            // Giữ trường người dùng vừa chọn; chưa chọn thì dùng trường đang lưu trong hồ sơ
-                            university = state.university ?: list.firstOrNull { it.id == user?.universityId },
-                            isLoadingUniversities = false,
-                        )
-                    }
-                }
-                .onFailure { error ->
-                    _uiState.update { it.copy(isLoadingUniversities = false, universitiesError = error.toUserMessage()) }
-                }
-        }
-    }
-
     fun onFullNameChange(value: String) = edit { it.copy(fullName = value, errors = it.errors.copy(fullName = null)) }
 
     fun onPhoneChange(value: String) = edit { it.copy(phone = value, errors = it.errors.copy(phone = null)) }
 
-    fun onUniversitySelected(value: University) =
-        edit { it.copy(university = value, errors = it.errors.copy(university = null)) }
+    /** Chọn tỉnh hoặc phường / xã (đổi tỉnh thì LocationFields đã bỏ phường / xã cũ). Ô nào đã có giá trị thì hết báo lỗi. */
+    fun onLocationChange(location: LocationSelection) = edit {
+        it.copy(
+            location = location,
+            errors = it.errors.copy(
+                province = if (location.province != null) null else it.errors.province,
+                ward = if (location.ward != null) null else it.errors.ward,
+            ),
+        )
+    }
 
     fun onDormAreaChange(value: String) = edit { it.copy(dormArea = value) }
 
@@ -106,13 +89,15 @@ class EditProfileViewModel(
     fun save() {
         val state = _uiState.value
         if (state.isSaving) return
+        val province = state.location.province
+        val ward = state.location.ward
         val errors = EditProfileErrors(
             fullName = Validators.fullName(state.fullName),
             phone = Validators.phone(state.phone),
-            university = if (state.university == null) "Vui lòng chọn trường của bạn" else null,
+            province = Validators.province(province?.id),
+            ward = Validators.ward(ward?.id),
         )
-        val university = state.university
-        if (errors.hasAny || university == null) {
+        if (errors.hasAny || province == null || ward == null) {
             _uiState.update { it.copy(errors = errors) }
             return
         }
@@ -122,7 +107,8 @@ class EditProfileViewModel(
             val input = ProfileInput(
                 fullName = state.fullName.trim(),
                 phone = Validators.normalizePhone(state.phone),
-                universityId = university.id,
+                provinceId = province.id,
+                wardId = ward.id,
                 dormArea = state.dormArea.trim().ifEmpty { null },
                 bio = state.bio.trim().ifEmpty { null },
             )

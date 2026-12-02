@@ -61,8 +61,6 @@ class SupabaseClient(private val session: SessionManager) {
 
     suspend fun fetchCategories(): List<JsonObject> = wrapErrors { readTable(api.categories()) }
 
-    suspend fun fetchUniversities(): List<JsonObject> = wrapErrors { readTable(api.universities()) }
-
     /** Tải ảnh JPEG lên bucket ảnh của app, trả về đường dẫn công khai để lưu vào tin / hồ sơ / chat. */
     suspend fun uploadJpeg(path: String, bytes: ByteArray): String = wrapErrors {
         val response = api.upload(AppConfig.STORAGE_BUCKET, path, bytes.toRequestBody(JPEG))

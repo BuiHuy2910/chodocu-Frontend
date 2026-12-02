@@ -19,16 +19,12 @@ import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Phone
-import androidx.compose.material.icons.outlined.School
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -38,16 +34,15 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chodocu.app.core.Validators
-import com.chodocu.app.data.model.University
 import com.chodocu.app.di.appViewModel
 import com.chodocu.app.ui.components.APP_NAME
 import com.chodocu.app.ui.components.AppTextField
 import com.chodocu.app.ui.components.AppTopBar
 import com.chodocu.app.ui.components.FormSpacer
 import com.chodocu.app.ui.components.InlineBanner
-import com.chodocu.app.ui.components.OptionPickerSheet
+import com.chodocu.app.ui.components.LocationFields
+import com.chodocu.app.ui.components.LocationSelection
 import com.chodocu.app.ui.components.PasswordTextField
-import com.chodocu.app.ui.components.PickerField
 import com.chodocu.app.ui.components.PrimaryButton
 import com.chodocu.app.ui.components.StatusTone
 import com.chodocu.app.ui.theme.Space
@@ -55,7 +50,7 @@ import com.chodocu.app.ui.theme.Space
 /** Màn đăng ký tài khoản mới. Đăng ký xong được đăng nhập luôn. */
 @Composable
 fun RegisterScreen(onBack: () -> Unit) {
-    val viewModel = appViewModel { _ -> RegisterViewModel(auth, catalog) }
+    val viewModel = appViewModel { _ -> RegisterViewModel(auth) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     RegisterContent(
         state = state,
@@ -65,8 +60,7 @@ fun RegisterScreen(onBack: () -> Unit) {
         onPhoneChange = viewModel::onPhoneChange,
         onPasswordChange = viewModel::onPasswordChange,
         onConfirmPasswordChange = viewModel::onConfirmPasswordChange,
-        onUniversitySelected = viewModel::onUniversitySelected,
-        onRetryUniversities = viewModel::loadUniversities,
+        onLocationChange = viewModel::onLocationChange,
         onSubmit = viewModel::submit,
     )
 }
@@ -80,12 +74,10 @@ private fun RegisterContent(
     onPhoneChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onConfirmPasswordChange: (String) -> Unit,
-    onUniversitySelected: (University) -> Unit,
-    onRetryUniversities: () -> Unit,
+    onLocationChange: (LocationSelection) -> Unit,
     onSubmit: () -> Unit,
 ) {
     val focusManager = LocalFocusManager.current
-    var showUniversityPicker by remember { mutableStateOf(false) }
     val next = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) })
     val submit = {
         focusManager.clearFocus()
@@ -107,7 +99,7 @@ private fun RegisterContent(
         ) {
             Text("Chào mừng đến $APP_NAME", style = MaterialTheme.typography.headlineSmall)
             Text(
-                text = "Chỉ mất một phút để bắt đầu mua bán đồ cũ với sinh viên trong trường.",
+                text = "Chỉ mất một phút để bắt đầu mua bán đồ cũ ở khu vực của bạn.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -157,18 +149,11 @@ private fun RegisterContent(
                 keyboardActions = next,
             )
             FormSpacer()
-            PickerField(
-                label = "Trường đại học",
-                value = state.university?.name,
-                placeholder = if (state.isLoadingUniversities) "Đang tải danh sách trường..." else "Chọn trường của bạn",
-                onClick = {
-                    focusManager.clearFocus()
-                    if (state.universities.isEmpty()) onRetryUniversities() else showUniversityPicker = true
-                },
-                leadingIcon = Icons.Outlined.School,
-                error = state.errors.university ?: state.universitiesError?.let { "$it Chạm để thử lại." },
-                required = true,
-                enabled = !state.isLoadingUniversities,
+            LocationFields(
+                selection = state.location,
+                onSelectionChange = onLocationChange,
+                provinceError = state.errors.province,
+                wardError = state.errors.ward,
             )
             FormSpacer()
             PasswordTextField(
@@ -204,7 +189,7 @@ private fun RegisterContent(
             )
             Spacer(Modifier.height(Space.xs))
             Text(
-                text = "Khi tạo tài khoản, bạn đồng ý giao dịch trung thực và gặp mặt tại các điểm hẹn an toàn trong trường.",
+                text = "Khi tạo tài khoản, bạn đồng ý giao dịch trung thực và hẹn gặp mặt ở nơi công cộng, an toàn.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -223,18 +208,5 @@ private fun RegisterContent(
                 }
             }
         }
-    }
-
-    if (showUniversityPicker) {
-        OptionPickerSheet(
-            title = "Chọn trường của bạn",
-            options = state.universities,
-            selected = state.university,
-            optionLabel = { it.name },
-            optionSupportingText = { it.shortName },
-            onSelect = onUniversitySelected,
-            onDismiss = { showUniversityPicker = false },
-            searchable = true,
-        )
     }
 }

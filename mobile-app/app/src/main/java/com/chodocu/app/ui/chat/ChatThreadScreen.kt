@@ -53,6 +53,7 @@ import com.chodocu.app.ui.components.RefreshOnResume
 import com.chodocu.app.ui.components.UserAvatar
 import com.chodocu.app.ui.components.openDialer
 import com.chodocu.app.ui.components.rememberSingleImagePicker
+import com.chodocu.app.ui.product.meetupSuggestion
 import com.chodocu.app.ui.theme.Sizes
 import com.chodocu.app.ui.theme.Space
 import kotlinx.coroutines.launch
@@ -65,7 +66,7 @@ private const val CHAT_POLL_MILLIS = 5_000L
 @Composable
 fun ChatThreadScreen(onBack: () -> Unit, onOpenProduct: (Long) -> Unit, onOpenOrders: (OrderRole) -> Unit) {
     val viewModel = appViewModel { handle ->
-        ChatThreadViewModel(chat, products, orders, catalog, uploads, session, handle)
+        ChatThreadViewModel(chat, products, orders, uploads, session, handle)
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -228,7 +229,7 @@ private fun ChatTopBar(state: ChatThreadUiState, onBack: () -> Unit, onCall: (()
         state.isSeller -> "Người mua"
         else -> "Người bán"
     }
-    val subtitle = listOfNotNull(role, state.partner?.universityShortName?.takeIf { it.isNotBlank() })
+    val subtitle = listOfNotNull(role, state.partner?.locationLabel?.takeIf { it.isNotBlank() })
         .joinToString(" · ")
     AppTopBar(
         title = {
@@ -384,8 +385,7 @@ private fun ChatOverlays(
         }
         ChatOverlay.Meetup -> state.product?.let { product ->
             MeetupSheet(
-                universityName = product.universityName,
-                meetupSpots = state.meetupSpots,
+                suggestion = product.meetupSuggestion(),
                 onSend = { location, time, note ->
                     close()
                     actions.onSendMeetup(location, time, note)

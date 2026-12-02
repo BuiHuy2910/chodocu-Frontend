@@ -26,10 +26,6 @@ interface SupabaseApi {
     @GET("rest/v1/categories?select=id,name,icon&order=id.asc")
     suspend fun categories(): Response<JsonArray>
 
-    /** Danh sách trường kèm điểm hẹn chuẩn (bảng đọc công khai). */
-    @GET("rest/v1/universities?select=id,name,short_name,safe_meetup_spots&order=id.asc")
-    suspend fun universities(): Response<JsonArray>
-
     /** Tải một tệp lên Supabase Storage. [path] gồm cả thư mục, ví dụ "products/202611/abc.jpg". */
     @POST("storage/v1/object/{bucket}/{path}")
     suspend fun upload(

@@ -8,21 +8,29 @@ data class Category(
 )
 
 /**
- * Trường đại học / khu vực giao dịch.
- * `meetupSpots` là danh sách điểm hẹn an toàn chuẩn của trường — người dùng phải tự chọn trong danh sách này.
+ * Tỉnh / Thành phố: cấp 1 của khu vực (34 đơn vị hành chính hiện hành).
+ * `id` là mã hành chính chính thức; `name` là tên ngắn gọn, ví dụ "Hà Nội", "Huế", "TP. Hồ Chí Minh".
  */
-data class University(
+data class Province(
     val id: Long,
     val name: String,
-    val shortName: String,
-    val meetupSpots: List<String>,
-) {
-    companion object {
-        /** Tách chuỗi "Sảnh A, Thư viện B" thành danh sách điểm hẹn (giống backend). */
-        fun parseSpots(raw: String?): List<String> =
-            raw.orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }
-    }
-}
+)
+
+/**
+ * Phường / Xã / Đặc khu: cấp 2 của khu vực, thuộc một [Province] (không còn cấp quận / huyện).
+ * `id` là mã hành chính chính thức; `name` đã gồm loại đơn vị, ví dụ "Phường Ba Đình", "Xã Ba Vì", "Đặc khu Phú Quốc".
+ */
+data class Ward(
+    val id: Long,
+    val name: String,
+)
+
+/**
+ * Nhãn khu vực hiển thị: "Phường Ba Đình, Hà Nội". Phần nào thiếu thì bỏ qua (chỉ có tỉnh -> "Hà Nội"),
+ * chưa có gì thì trả về chuỗi rỗng để giao diện ẩn dòng khu vực đi.
+ */
+fun locationLabelOf(wardName: String?, provinceName: String?): String =
+    listOfNotNull(wardName, provinceName).filter { it.isNotBlank() }.joinToString(", ")
 
 /** Thư mục lưu ảnh trên máy chủ. */
 enum class UploadFolder(val path: String) {

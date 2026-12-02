@@ -27,17 +27,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chodocu.app.data.model.ProductSort
-import com.chodocu.app.data.model.University
+import com.chodocu.app.data.model.Province
+import com.chodocu.app.data.model.Ward
 import com.chodocu.app.di.appViewModel
 import com.chodocu.app.ui.components.EmptyView
 import com.chodocu.app.ui.components.ErrorView
+import com.chodocu.app.ui.components.LocationSelection
 import com.chodocu.app.ui.components.OptionPickerSheet
 import com.chodocu.app.ui.theme.Space
 
 /** Trang chủ: danh sách đồ cũ đang bán, có tìm kiếm và bộ lọc. */
 @Composable
 fun HomeScreen(unreadNotifications: Int, onOpenProduct: (Long) -> Unit, onOpenNotifications: () -> Unit) {
-    val viewModel = appViewModel { _ -> HomeViewModel(products, catalog) }
+    val viewModel = appViewModel { _ -> HomeViewModel(products, catalog, auth, session) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     HomeContent(
         state = state,
@@ -46,9 +48,13 @@ fun HomeScreen(unreadNotifications: Int, onOpenProduct: (Long) -> Unit, onOpenNo
             onKeywordChange = viewModel::onKeywordChange,
             onSearchSubmit = viewModel::onSearchSubmit,
             onCategorySelected = viewModel::onCategorySelected,
-            onUniversitySelected = viewModel::onUniversitySelected,
+            onAreaSelected = viewModel::onAreaSelected,
             onSortSelected = viewModel::onSortSelected,
             onClearFilters = viewModel::clearFilters,
+            onDismissLocationPrompt = viewModel::dismissLocationPrompt,
+            onOpenLocationEditor = viewModel::openLocationEditor,
+            onCloseLocationEditor = viewModel::closeLocationEditor,
+            onSaveLocation = viewModel::saveLocation,
             onRetry = viewModel::retry,
             onRefresh = viewModel::refresh,
             onLoadMore = viewModel::loadMore,
@@ -64,9 +70,13 @@ data class HomeActions(
     val onKeywordChange: (String) -> Unit,
     val onSearchSubmit: () -> Unit,
     val onCategorySelected: (Long?) -> Unit,
-    val onUniversitySelected: (Long?) -> Unit,
+    val onAreaSelected: (LocationSelection) -> Unit,
     val onSortSelected: (ProductSort) -> Unit,
     val onClearFilters: () -> Unit,
+    val onDismissLocationPrompt: () -> Unit,
+    val onOpenLocationEditor: () -> Unit,
+    val onCloseLocationEditor: () -> Unit,
+    val onSaveLocation: (Province, Ward) -> Unit,
     val onRetry: () -> Unit,
     val onRefresh: () -> Unit,
     val onLoadMore: () -> Unit,
@@ -80,7 +90,7 @@ data class HomeActions(
 private fun HomeContent(state: HomeUiState, unreadNotifications: Int, actions: HomeActions) {
     val snackbarHostState = remember { SnackbarHostState() }
     val gridState = rememberLazyGridState()
-    var showUniversitySheet by remember { mutableStateOf(false) }
+    var showAreaSheet by remember { mutableStateOf(false) }
     var showSortSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.userMessage) {
@@ -111,13 +121,22 @@ private fun HomeContent(state: HomeUiState, unreadNotifications: Int, actions: H
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
             val filterHeader: @Composable () -> Unit = {
-                HomeFilterBar(
-                    state = state,
-                    onCategorySelected = actions.onCategorySelected,
-                    onUniversityClick = { showUniversitySheet = true },
-                    onSortClick = { showSortSheet = true },
-                    onClearFilters = actions.onClearFilters,
-                )
+                Column {
+                    // Tài khoản cũ chưa có khu vực: lời nhắc nằm trong phần đầu danh sách nên cuộn đi được, không chặn gì
+                    if (state.showLocationPrompt) {
+                        LocationPromptBanner(
+                            onUpdate = actions.onOpenLocationEditor,
+                            onDismiss = actions.onDismissLocationPrompt,
+                        )
+                    }
+                    HomeFilterBar(
+                        state = state,
+                        onCategorySelected = actions.onCategorySelected,
+                        onAreaClick = { showAreaSheet = true },
+                        onSortClick = { showSortSheet = true },
+                        onClearFilters = actions.onClearFilters,
+                    )
+                }
             }
             PullToRefreshBox(
                 isRefreshing = state.isRefreshing,
@@ -135,7 +154,11 @@ private fun HomeContent(state: HomeUiState, unreadNotifications: Int, actions: H
                     }
                     state.products.isEmpty() -> Column(modifier = Modifier.fillMaxSize()) {
                         filterHeader()
-                        HomeEmptyState(hasFilters = state.hasFilters, onClearFilters = actions.onClearFilters)
+                        HomeEmptyState(
+                            hasFilters = state.hasFilters,
+                            hasLocationFilter = state.query.hasLocationFilter,
+                            onClearFilters = actions.onClearFilters,
+                        )
                     }
                     else -> ProductGrid(
                         products = state.products,
@@ -152,17 +175,21 @@ private fun HomeContent(state: HomeUiState, unreadNotifications: Int, actions: H
         }
     }
 
-    if (showUniversitySheet) {
-        // null = "Tất cả trường" (không lọc theo trường)
-        OptionPickerSheet<University?>(
-            title = "Lọc theo trường",
-            options = listOf(null) + state.universities,
-            selected = state.selectedUniversity,
-            optionLabel = { it?.name ?: "Tất cả trường" },
-            optionSupportingText = { it?.shortName },
-            onSelect = { actions.onUniversitySelected(it?.id) },
-            onDismiss = { showUniversitySheet = false },
-            searchable = state.universities.size > 8,
+    if (showAreaSheet) {
+        // Rỗng = "Toàn quốc" (không lọc theo khu vực); có tỉnh = cả tỉnh; có thêm phường / xã = đúng phường / xã đó
+        AreaFilterSheet(
+            current = state.area,
+            myArea = state.myArea,
+            onApply = actions.onAreaSelected,
+            onDismiss = { showAreaSheet = false },
+        )
+    }
+    state.locationEditor?.let { editor ->
+        LocationEditorSheet(
+            initial = state.myArea,
+            editor = editor,
+            onSave = actions.onSaveLocation,
+            onDismiss = actions.onCloseLocationEditor,
         )
     }
     if (showSortSheet) {
@@ -180,13 +207,17 @@ private fun HomeContent(state: HomeUiState, unreadNotifications: Int, actions: H
 
 /** Không có kết quả. Bọc trong vùng cuộn để vẫn kéo xuống làm mới được. */
 @Composable
-private fun HomeEmptyState(hasFilters: Boolean, onClearFilters: () -> Unit) {
+private fun HomeEmptyState(hasFilters: Boolean, hasLocationFilter: Boolean, onClearFilters: () -> Unit) {
     Box(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         EmptyView(
             icon = Icons.Outlined.SearchOff,
             title = if (hasFilters) "Không tìm thấy món đồ phù hợp" else "Chưa có tin đăng nào",
             message = if (hasFilters) {
-                "Thử từ khóa khác hoặc bỏ bớt bộ lọc nhé."
+                if (hasLocationFilter) {
+                    "Chưa có tin nào ở khu vực này. Thử chọn khu vực rộng hơn (hoặc Toàn quốc), đổi từ khóa hay bỏ bớt bộ lọc nhé."
+                } else {
+                    "Thử từ khóa khác hoặc bỏ bớt bộ lọc nhé."
+                }
             } else {
                 "Hãy là người đầu tiên đăng bán món đồ bạn không còn dùng."
             },

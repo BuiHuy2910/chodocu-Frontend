@@ -56,7 +56,7 @@ import java.time.LocalTime
 import java.time.ZoneOffset
 
 /**
- * Bottom sheet chọn MỘT giá trị trong danh sách (trường, danh mục, tình trạng, điểm hẹn...).
+ * Bottom sheet chọn MỘT giá trị trong danh sách (Tỉnh / Thành phố, Phường / Xã, danh mục, tình trạng...).
  *
  * - Không có lựa chọn mặc định: [selected] = null thì không dòng nào được đánh dấu.
  * - Chọn xong sheet tự đóng rồi gọi [onSelect] và [onDismiss] — nơi gọi chỉ cần tắt cờ hiển thị trong onDismiss.

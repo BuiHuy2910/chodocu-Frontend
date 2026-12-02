@@ -13,12 +13,14 @@ import com.chodocu.app.data.model.Product
 import com.chodocu.app.data.model.ProductCondition
 import com.chodocu.app.data.model.ProductInput
 import com.chodocu.app.data.model.ProductStatus
-import com.chodocu.app.data.model.University
 import com.chodocu.app.data.model.UploadFolder
 import com.chodocu.app.data.repository.CatalogRepository
 import com.chodocu.app.data.repository.ProductRepository
 import com.chodocu.app.data.repository.UploadRepository
 import com.chodocu.app.data.repository.WalletRepository
+import com.chodocu.app.data.session.SessionManager
+import com.chodocu.app.ui.components.LocationSelection
+import com.chodocu.app.ui.components.locationSelection
 import com.chodocu.app.ui.navigation.NavArgs
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,17 +49,26 @@ data class PostEditorErrors(
     val condition: String? = null,
     val price: String? = null,
     val originalPrice: String? = null,
-    val university: String? = null,
+    val province: String? = null,
+    val ward: String? = null,
     val pickupSpot: String? = null,
 ) {
     val hasAny: Boolean
-        get() = listOf(images, title, category, condition, price, originalPrice, university, pickupSpot)
+        get() = listOf(images, title, category, condition, price, originalPrice, province, ward, pickupSpot)
             .any { it != null }
 
     /** Thông báo lỗi đầu tiên theo thứ tự từ trên xuống để nhắc cụ thể cho người dùng. */
     val firstMessage: String?
-        get() = listOfNotNull(images, title, category, condition, price, originalPrice, university, pickupSpot)
+        get() = listOfNotNull(images, title, category, condition, price, originalPrice, province, ward, pickupSpot)
             .firstOrNull()
+
+    /**
+     * Lỗi đầu tiên (theo thứ tự từ trên xuống) nằm ở mục "Địa điểm giao dịch" — mục cuối form, thường nằm dưới màn hình
+     * nên khi bấm đăng bị lỗi, màn hình cuộn xuống đó thay vì lên đầu form (sửa tin cũ thiếu phường / xã hay gặp lỗi này).
+     */
+    val firstErrorInLocationSection: Boolean
+        get() = listOf(images, title, category, condition, price, originalPrice).all { it == null } &&
+            listOf(province, ward, pickupSpot).any { it != null }
 }
 
 /**
@@ -74,7 +85,9 @@ data class PostingBalance(val balance: Long, val minBalance: Long, val canPost: 
 
 /**
  * Trạng thái form đăng / sửa tin.
- * Danh mục, tình trạng, trường và điểm giao dịch để trống với tin mới — người đăng phải tự chọn.
+ * Danh mục và tình trạng để trống với tin mới — người đăng phải tự chọn. Khu vực (Tỉnh / Thành phố + Phường / Xã)
+ * được điền sẵn từ hồ sơ khi đăng mới và từ tin khi sửa, người đăng vẫn đổi được; tin cũ chưa có đủ khu vực
+ * thì phải chọn nốt trước khi lưu. Địa điểm giao dịch cụ thể là văn bản tự nhập, không bắt buộc.
  */
 data class PostEditorUiState(
     val isEditing: Boolean = false,
@@ -90,7 +103,6 @@ data class PostEditorUiState(
     /** Null = chưa tải được ví (khi đó để máy chủ tự kiểm tra lúc gửi). */
     val postingBalance: PostingBalance? = null,
     val categories: List<Category> = emptyList(),
-    val universities: List<University> = emptyList(),
     val images: List<EditorImage> = emptyList(),
     val title: String = "",
     val category: Category? = null,
@@ -103,8 +115,9 @@ data class PostEditorUiState(
     val isUrgent: Boolean = false,
     val description: String = "",
     val passReason: String = "",
-    val university: University? = null,
-    val pickupSpot: String? = null,
+    val location: LocationSelection = LocationSelection(),
+    /** Địa điểm giao dịch cụ thể (tùy chọn, tối đa 255 ký tự); để trống thì không gửi lên máy chủ. */
+    val pickupSpot: String = "",
     val errors: PostEditorErrors = PostEditorErrors(),
     /** Tăng mỗi lần bấm đăng bị lỗi kiểm tra để màn hình tự cuộn lên đầu form. */
     val validationAttempt: Int = 0,
@@ -117,7 +130,6 @@ data class PostEditorUiState(
 ) {
     val isUploadingImages: Boolean get() = images.any { it.isUploading }
     val remainingImageSlots: Int get() = (Validators.MAX_IMAGES - images.size).coerceAtLeast(0)
-    val meetupSpots: List<String> get() = university?.meetupSpots.orEmpty()
 
     /**
      * Lần lưu này có phải "đăng bài bán" (cần đủ số dư ví) không — cùng quy tắc với máy chủ:
@@ -146,13 +158,18 @@ class PostEditorViewModel(
     private val catalog: CatalogRepository,
     private val uploads: UploadRepository,
     private val wallet: WalletRepository,
+    session: SessionManager,
     handle: SavedStateHandle,
 ) : ViewModel() {
 
     private val productId: Long = handle[NavArgs.PRODUCT_ID] ?: NavArgs.NO_ID
     private val isEditing = productId != NavArgs.NO_ID
 
-    private val _uiState = MutableStateFlow(PostEditorUiState(isEditing = isEditing))
+    // Đăng mới: điền sẵn khu vực từ hồ sơ (người đăng vẫn đổi được). Sửa tin: lấy khu vực của tin trong fillFrom.
+    private val profileLocation: LocationSelection =
+        if (isEditing) LocationSelection() else session.currentUser.value?.locationSelection() ?: LocationSelection()
+
+    private val _uiState = MutableStateFlow(PostEditorUiState(isEditing = isEditing, location = profileLocation))
     val uiState: StateFlow<PostEditorUiState> = _uiState.asStateFlow()
 
     private var nextImageId = 0L
@@ -177,27 +194,22 @@ class PostEditorViewModel(
             PostingBalance(balance = it.balance, minBalance = it.minBalanceToPost, canPost = it.canPostListing)
         }
 
-    /** Tải danh mục, danh sách trường và (khi sửa) nội dung tin cũ. */
+    /** Tải danh mục và (khi sửa) nội dung tin cũ. Danh sách Tỉnh / Thành phố, Phường / Xã do LocationFields tự tải. */
     fun load() {
         _uiState.update { it.copy(isLoading = true, loadError = null) }
         viewModelScope.launch {
             val categories = async { safeCall { catalog.getCategories() } }
-            val universities = async { safeCall { catalog.getUniversities() } }
             val product = if (isEditing) safeCall { products.getProduct(productId) } else null
 
             val categoryResult = categories.await()
-            val universityResult = universities.await()
-            val error = categoryResult.exceptionOrNull()
-                ?: universityResult.exceptionOrNull()
-                ?: product?.exceptionOrNull()
+            val error = categoryResult.exceptionOrNull() ?: product?.exceptionOrNull()
             if (error != null) {
                 _uiState.update { it.copy(isLoading = false, loadError = error.toUserMessage()) }
                 return@launch
             }
 
             val categoryList = categoryResult.getOrDefault(emptyList())
-            val universityList = universityResult.getOrDefault(emptyList())
-            _uiState.update { it.copy(isLoading = false, categories = categoryList, universities = universityList) }
+            _uiState.update { it.copy(isLoading = false, categories = categoryList) }
             product?.getOrNull()?.let(::fillFrom)
         }
     }
@@ -205,7 +217,6 @@ class PostEditorViewModel(
     /** Điền form từ tin đang sửa. */
     private fun fillFrom(product: Product) {
         _uiState.update { state ->
-            val university = state.universities.firstOrNull { it.id == product.universityId }
             state.copy(
                 cannotEditReason = when (product.status) {
                     ProductStatus.IN_TRANSACTION -> "Tin đang trong giao dịch nên tạm thời không sửa được."
@@ -226,9 +237,9 @@ class PostEditorViewModel(
                 isUrgent = product.isUrgent,
                 description = product.description,
                 passReason = product.passReason.orEmpty(),
-                university = university,
-                // Điểm cũ không còn trong danh sách chuẩn thì để trống cho người dùng chọn lại
-                pickupSpot = product.pickupSpot?.takeIf { spot -> university?.meetupSpots?.contains(spot) == true },
+                // Tin cũ có thể mới có tỉnh (hoặc chưa có khu vực): phần thiếu để trống, người dùng chọn nốt trước khi lưu
+                location = product.locationSelection(),
+                pickupSpot = product.pickupSpot.orEmpty(),
             )
         }
     }
@@ -307,17 +318,18 @@ class PostEditorViewModel(
 
     fun onPassReasonChange(value: String) = edit { it.copy(passReason = value) }
 
-    /** Đổi trường: điểm giao dịch cũ không thuộc trường mới thì bị bỏ chọn. */
-    fun onUniversitySelected(university: University) = edit { state ->
-        val spot = state.pickupSpot?.takeIf { it in university.meetupSpots }
-        state.copy(
-            university = university,
-            pickupSpot = spot,
-            errors = state.errors.copy(university = null),
+    /** Chọn tỉnh hoặc phường / xã (đổi tỉnh thì LocationFields đã bỏ phường / xã cũ). Ô nào đã có giá trị thì hết báo lỗi. */
+    fun onLocationChange(location: LocationSelection) = edit {
+        it.copy(
+            location = location,
+            errors = it.errors.copy(
+                province = if (location.province != null) null else it.errors.province,
+                ward = if (location.ward != null) null else it.errors.ward,
+            ),
         )
     }
 
-    fun onPickupSpotSelected(spot: String) = edit { it.copy(pickupSpot = spot, errors = it.errors.copy(pickupSpot = null)) }
+    fun onPickupSpotChange(value: String) = edit { it.copy(pickupSpot = value, errors = it.errors.copy(pickupSpot = null)) }
 
     fun userMessageShown() {
         _uiState.update { it.copy(userMessage = null) }
@@ -344,9 +356,9 @@ class PostEditorViewModel(
         val errors = validate(state, price, originalPrice)
         val category = state.category
         val condition = state.condition
-        val university = state.university
-        val pickupSpot = state.pickupSpot
-        if (errors.hasAny || category == null || condition == null || university == null || pickupSpot == null) {
+        val province = state.location.province
+        val ward = state.location.ward
+        if (errors.hasAny || category == null || condition == null || province == null || ward == null) {
             _uiState.update {
                 it.copy(
                     errors = errors,
@@ -368,8 +380,10 @@ class PostEditorViewModel(
             conditionNote = state.conditionNote.trim().ifEmpty { null },
             passReason = state.passReason.trim().ifEmpty { null },
             categoryId = category.id,
-            universityId = university.id,
-            pickupSpot = pickupSpot,
+            provinceId = province.id,
+            wardId = ward.id,
+            // Tùy chọn: để trống thì lớp dữ liệu không gửi mục này (máy chủ lưu null)
+            pickupSpot = state.pickupSpot.trim(),
             imageUrls = state.images.mapNotNull { it.url },
         )
         val needsBalance = state.requiresPostingBalance
@@ -418,7 +432,8 @@ class PostEditorViewModel(
         } else {
             null
         },
-        university = if (state.university == null) "Vui lòng chọn trường" else null,
-        pickupSpot = if (state.pickupSpot == null) "Vui lòng chọn điểm giao dịch" else null,
+        province = Validators.province(state.location.province?.id),
+        ward = Validators.ward(state.location.ward?.id),
+        pickupSpot = Validators.pickupSpot(state.pickupSpot),
     )
 }

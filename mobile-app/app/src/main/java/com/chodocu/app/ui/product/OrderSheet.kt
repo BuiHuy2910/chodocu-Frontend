@@ -13,18 +13,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Payments
-import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,7 +39,6 @@ import com.chodocu.app.data.model.Product
 import com.chodocu.app.ui.components.AppTextField
 import com.chodocu.app.ui.components.InlineBanner
 import com.chodocu.app.ui.components.MeetupDateTimePicker
-import com.chodocu.app.ui.components.OptionPickerSheet
 import com.chodocu.app.ui.components.PickerField
 import com.chodocu.app.ui.components.PriceText
 import com.chodocu.app.ui.components.PriceTextField
@@ -56,7 +57,8 @@ internal const val BUYER_PAYMENT_NOTE =
 
 /**
  * Form đặt mua dạng bottom sheet: giá đề nghị, điểm hẹn, giờ hẹn, lời nhắn.
- * Điểm hẹn chỉ được chọn trong danh sách điểm chuẩn của trường; app không chọn sẵn giúp người mua.
+ * Điểm hẹn là văn bản người mua tự nhập (bắt buộc, tối đa 255 ký tự), có chip gợi ý một chạm lấy từ tin đăng
+ * (địa điểm giao dịch của người bán, hoặc khu vực của tin); app không điền sẵn giúp người mua.
  * Không có bước chọn cách thanh toán: người mua luôn trả trực tiếp cho người bán khi gặp mặt.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -64,21 +66,26 @@ internal const val BUYER_PAYMENT_NOTE =
 internal fun OrderSheet(
     product: Product,
     form: OrderForm,
-    meetupSpots: List<String>,
     onPriceChange: (String) -> Unit,
-    onLocationSelected: (String) -> Unit,
+    onLocationChange: (String) -> Unit,
     onTimeSelected: (LocalDateTime) -> Unit,
     onNoteChange: (String) -> Unit,
     onSubmit: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var showSpotPicker by remember { mutableStateOf(false) }
+    val isSubmitting by rememberUpdatedState(form.isSubmitting)
+    // Đang gửi thì không cho vuốt xuống / chạm nền để ẩn bảng: bảng sẽ khuất nhưng vẫn mở và chặn cả màn hình
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = remember { { target: SheetValue -> target != SheetValue.Hidden || !isSubmitting } },
+    )
     var showTimePicker by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = { if (!form.isSubmitting) onDismiss() },
         sheetState = sheetState,
+        // Nút Back không đi qua confirmValueChange nên phải chặn riêng khi đang gửi
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !form.isSubmitting),
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
     ) {
@@ -99,7 +106,7 @@ internal fun OrderSheet(
 
             if (product.isFree) {
                 InlineBanner(
-                    text = "Món đồ được tặng miễn phí. Bạn chỉ cần chọn điểm hẹn và thời gian nhận.",
+                    text = "Món đồ được tặng miễn phí. Bạn chỉ cần nhập điểm hẹn và chọn thời gian nhận.",
                     tone = StatusTone.SUCCESS,
                     icon = Icons.Outlined.VolunteerActivism,
                 )
@@ -113,15 +120,11 @@ internal fun OrderSheet(
                     required = true,
                 )
             }
-            PickerField(
-                label = "Điểm hẹn",
+            MeetupLocationField(
                 value = form.meetupLocation,
-                placeholder = "Chọn điểm hẹn trong trường",
-                onClick = { showSpotPicker = true },
-                leadingIcon = Icons.Outlined.Place,
+                onValueChange = onLocationChange,
+                suggestion = product.meetupSuggestion(),
                 error = form.locationError,
-                supportingText = product.pickupSpot?.let { "Người bán thường giao tại: $it" },
-                required = true,
             )
             PickerField(
                 label = "Thời gian hẹn",
@@ -161,18 +164,6 @@ internal fun OrderSheet(
         }
     }
 
-    if (showSpotPicker) {
-        OptionPickerSheet(
-            title = "Chọn điểm hẹn",
-            options = meetupSpots,
-            selected = form.meetupLocation,
-            optionLabel = { it },
-            onSelect = onLocationSelected,
-            onDismiss = { showSpotPicker = false },
-            headerNote = "Các điểm giao dịch an toàn của ${product.universityName ?: "trường"}",
-            emptyText = "Trường này chưa có điểm hẹn chuẩn. Hãy nhắn tin để hỏi người bán.",
-        )
-    }
     if (showTimePicker) {
         MeetupDateTimePicker(
             initial = form.meetupTime,

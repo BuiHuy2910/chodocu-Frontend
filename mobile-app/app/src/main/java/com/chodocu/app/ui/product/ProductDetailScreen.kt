@@ -55,7 +55,7 @@ fun ProductDetailScreen(
     onEditProduct: (Long) -> Unit,
     onOpenOrders: (OrderRole) -> Unit,
 ) {
-    val viewModel = appViewModel { handle -> ProductDetailViewModel(products, orders, catalog, session, handle) }
+    val viewModel = appViewModel { handle -> ProductDetailViewModel(products, orders, session, handle) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     RefreshOnResume { viewModel.onResume() }
@@ -87,9 +87,8 @@ fun ProductDetailScreen(
             OrderSheet(
                 product = product,
                 form = form,
-                meetupSpots = state.meetupSpots,
                 onPriceChange = viewModel::onOfferedPriceChange,
-                onLocationSelected = viewModel::onMeetupLocationSelected,
+                onLocationChange = viewModel::onMeetupLocationChange,
                 onTimeSelected = viewModel::onMeetupTimeSelected,
                 onNoteChange = viewModel::onNoteChange,
                 onSubmit = viewModel::submitOrder,

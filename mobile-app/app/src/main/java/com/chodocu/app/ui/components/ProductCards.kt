@@ -26,8 +26,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.chodocu.app.core.formatPrice
 import com.chodocu.app.core.formatRelativeTime
@@ -57,13 +60,25 @@ fun PriceText(
     )
 }
 
-/** Dòng phụ "trường · thời gian đăng". */
-private fun Product.metaLine(): String =
-    listOfNotNull(universityShortName?.takeIf { it.isNotBlank() }, formatRelativeTime(createdAt).takeIf { it.isNotBlank() })
-        .joinToString(" · ")
+/**
+ * Dòng phụ trên thẻ lưới: khu vực ("Phường Ba Đình, Hà Nội"); tin chưa có khu vực thì hiện thời gian đăng thay thế
+ * để thẻ luôn đủ hai dòng phụ và các thẻ trong lưới cao đều nhau.
+ */
+private fun Product.metaLine(): String = locationLabel.ifBlank { formatRelativeTime(createdAt) }
 
 /**
- * Thẻ sản phẩm dạng lưới (trang chủ, yêu thích): ảnh 4:3, giá, tiêu đề 2 dòng, trường + thời gian, tình trạng.
+ * Dòng "tình trạng · thời gian đăng" (tình trạng tô màu chủ đạo). Thời gian chỉ ghép vào đây khi tin đã có khu vực,
+ * vì khi đó [metaLine] dành cho khu vực; nếu không thì thời gian đã nằm ở [metaLine].
+ */
+private fun Product.conditionLine(conditionColor: Color) = buildAnnotatedString {
+    withStyle(SpanStyle(color = conditionColor)) { append(condition.label) }
+    if (locationLabel.isNotBlank()) {
+        formatRelativeTime(createdAt).takeIf { it.isNotBlank() }?.let { append(" · $it") }
+    }
+}
+
+/**
+ * Thẻ sản phẩm dạng lưới (trang chủ, yêu thích): ảnh 4:3, giá, tiêu đề 2 dòng, khu vực, tình trạng + thời gian.
  * Tin không còn bán (đã bán, đang giao dịch...) có nhãn trạng thái trên ảnh.
  */
 @Composable
@@ -135,9 +150,9 @@ fun ProductGridCard(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = product.condition.label,
+                text = product.conditionLine(MaterialTheme.colorScheme.primary),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

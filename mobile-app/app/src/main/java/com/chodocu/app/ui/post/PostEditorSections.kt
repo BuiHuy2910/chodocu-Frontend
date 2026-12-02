@@ -24,7 +24,6 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.School
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.chodocu.app.core.Validators
 import com.chodocu.app.ui.components.AppTextField
+import com.chodocu.app.ui.components.LocationFields
+import com.chodocu.app.ui.components.LocationSelection
 import com.chodocu.app.ui.components.PickerField
 import com.chodocu.app.ui.components.PriceTextField
 import com.chodocu.app.ui.components.RemoteImage
@@ -71,6 +72,8 @@ internal data class PostEditorActions(
     val onUrgentChange: (Boolean) -> Unit,
     val onDescriptionChange: (String) -> Unit,
     val onPassReasonChange: (String) -> Unit,
+    val onLocationChange: (LocationSelection) -> Unit,
+    val onPickupSpotChange: (String) -> Unit,
 )
 
 /** Mục ảnh: hàng ảnh vuông, ảnh đầu là ảnh bìa, ô cuối để thêm ảnh. */
@@ -220,7 +223,7 @@ internal fun PostInfoSection(
             value = state.title,
             onValueChange = actions.onTitleChange,
             label = "Tên món đồ",
-            placeholder = "Ví dụ: Giáo trình Giải tích 1",
+            placeholder = "Ví dụ: Nồi chiên không dầu 5L còn mới 90%",
             error = state.errors.title,
             required = true,
             maxLength = Validators.TITLE_MAX,
@@ -249,7 +252,7 @@ internal fun PostInfoSection(
             value = state.conditionNote,
             onValueChange = actions.onConditionNoteChange,
             label = "Ghi chú tình trạng",
-            placeholder = "Ví dụ: Có vài nét bút chì ở chương 1",
+            placeholder = "Ví dụ: Có vài vết xước nhỏ ở mặt sau",
             singleLine = false,
             maxLines = 3,
             maxLength = Validators.NOTE_MAX,
@@ -328,43 +331,35 @@ internal fun PostDescriptionSection(state: PostEditorUiState, actions: PostEdito
             value = state.passReason,
             onValueChange = actions.onPassReasonChange,
             label = "Lý do pass đồ",
-            placeholder = "Ví dụ: Ra trường, chuyển phòng...",
+            placeholder = "Ví dụ: Chuyển nhà, không còn dùng đến...",
             maxLength = Validators.NOTE_MAX,
         )
     }
 }
 
-/** Trường và điểm giao dịch: bắt buộc chọn trong danh sách điểm chuẩn, không chọn sẵn. */
+/**
+ * Khu vực và địa điểm giao dịch: Tỉnh / Thành phố + Phường / Xã bắt buộc (điền sẵn từ hồ sơ hoặc từ tin đang sửa,
+ * đổi được), địa điểm giao dịch cụ thể là văn bản tự nhập và không bắt buộc.
+ */
 @Composable
-internal fun PostLocationSection(
-    state: PostEditorUiState,
-    onUniversityClick: () -> Unit,
-    onPickupSpotClick: () -> Unit,
-) {
+internal fun PostLocationSection(state: PostEditorUiState, actions: PostEditorActions) {
     SectionCard(title = "Địa điểm giao dịch") {
-        PickerField(
-            label = "Trường",
-            value = state.university?.name,
-            placeholder = "Chọn trường",
-            onClick = onUniversityClick,
-            leadingIcon = Icons.Outlined.School,
-            error = state.errors.university,
-            required = true,
+        LocationFields(
+            selection = state.location,
+            onSelectionChange = actions.onLocationChange,
+            provinceError = state.errors.province,
+            wardError = state.errors.ward,
+            spacing = Space.sm,
         )
-        PickerField(
-            label = "Điểm giao dịch",
+        AppTextField(
             value = state.pickupSpot,
-            placeholder = "Chọn điểm giao dịch",
-            onClick = onPickupSpotClick,
+            onValueChange = actions.onPickupSpotChange,
+            label = "Địa điểm giao dịch cụ thể (không bắt buộc)",
+            placeholder = "Ví dụ: Cổng chung cư ABC, quán cà phê đầu ngõ",
             leadingIcon = Icons.Outlined.Place,
             error = state.errors.pickupSpot,
-            supportingText = if (state.university == null) {
-                "Chọn trường trước"
-            } else {
-                "Chỉ được chọn điểm giao dịch an toàn của trường"
-            },
-            required = true,
-            enabled = state.university != null,
+            supportingText = "Gợi ý nơi hẹn gặp cho người mua, có thể để trống",
+            maxLength = Validators.PICKUP_SPOT_MAX,
         )
     }
 }

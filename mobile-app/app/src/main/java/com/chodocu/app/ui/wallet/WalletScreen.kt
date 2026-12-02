@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -694,7 +695,8 @@ private fun VietQrDepositSheet(
                         model = deposit.qrUrl,
                         contentDescription = "Mã VietQR nạp tiền ${deposit.depositCode}",
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxWidth(0.82f).aspectRatio(0.85f),
+                        // Không to quá 360dp trên màn ngang / máy tính bảng (vẫn đủ lớn để quét)
+                        modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth(0.82f).aspectRatio(0.85f),
                     )
                     SecondaryButton(
                         text = "Lưu ảnh QR vào thư viện",

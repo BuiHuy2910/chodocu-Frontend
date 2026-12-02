@@ -16,7 +16,6 @@ import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Phone
-import androidx.compose.material.icons.outlined.School
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -40,15 +39,14 @@ import com.chodocu.app.ui.components.AppTextField
 import com.chodocu.app.ui.components.AppTopBar
 import com.chodocu.app.ui.components.ConfirmDialog
 import com.chodocu.app.ui.components.FormSpacer
-import com.chodocu.app.ui.components.OptionPickerSheet
-import com.chodocu.app.ui.components.PickerField
+import com.chodocu.app.ui.components.LocationFields
 import com.chodocu.app.ui.components.PrimaryButton
 import com.chodocu.app.ui.theme.Space
 
-/** Màn sửa hồ sơ: họ tên, số điện thoại, trường, nơi ở, giới thiệu. */
+/** Màn sửa hồ sơ: họ tên, số điện thoại, khu vực (Tỉnh / Thành phố, Phường / Xã), khu vực cụ thể, giới thiệu. */
 @Composable
 fun EditProfileScreen(onBack: () -> Unit) {
-    val viewModel = appViewModel { _ -> EditProfileViewModel(auth, catalog, session) }
+    val viewModel = appViewModel { _ -> EditProfileViewModel(auth, session) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     // Lưu xong thì quay lại màn Tài khoản (hồ sơ ở đó tự cập nhật)
@@ -56,7 +54,6 @@ fun EditProfileScreen(onBack: () -> Unit) {
 
     val focusManager = LocalFocusManager.current
     val snackbarHostState = remember { SnackbarHostState() }
-    var showUniversityPicker by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.userMessage) {
@@ -118,25 +115,18 @@ fun EditProfileScreen(onBack: () -> Unit) {
                 keyboardActions = next,
             )
             FormSpacer()
-            PickerField(
-                label = "Trường đại học",
-                value = state.university?.name,
-                placeholder = if (state.isLoadingUniversities) "Đang tải danh sách trường..." else "Chọn trường của bạn",
-                onClick = {
-                    focusManager.clearFocus()
-                    if (state.universities.isEmpty()) viewModel.loadUniversities() else showUniversityPicker = true
-                },
-                leadingIcon = Icons.Outlined.School,
-                error = state.errors.university ?: state.universitiesError?.let { "$it Chạm để thử lại." },
-                required = true,
-                enabled = !state.isLoadingUniversities,
+            LocationFields(
+                selection = state.location,
+                onSelectionChange = viewModel::onLocationChange,
+                provinceError = state.errors.province,
+                wardError = state.errors.ward,
             )
             FormSpacer()
             AppTextField(
                 value = state.dormArea,
                 onValueChange = viewModel::onDormAreaChange,
-                label = "Khu vực ở",
-                placeholder = "Ví dụ: KTX khu B, Thủ Đức",
+                label = "Khu vực cụ thể (không bắt buộc)",
+                placeholder = "Ví dụ: Gần chợ trung tâm, khu chung cư ABC",
                 leadingIcon = Icons.Outlined.Home,
                 maxLength = Validators.NOTE_MAX,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
@@ -147,7 +137,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
                 value = state.bio,
                 onValueChange = viewModel::onBioChange,
                 label = "Giới thiệu",
-                placeholder = "Vài dòng về bạn, ví dụ ngành học, giờ có thể giao dịch...",
+                placeholder = "Vài dòng về bạn, ví dụ món đồ hay bán, giờ có thể giao dịch...",
                 singleLine = false,
                 minLines = 3,
                 maxLines = 6,
@@ -167,18 +157,6 @@ fun EditProfileScreen(onBack: () -> Unit) {
         }
     }
 
-    if (showUniversityPicker) {
-        OptionPickerSheet(
-            title = "Chọn trường",
-            options = state.universities,
-            selected = state.university,
-            optionLabel = { it.name },
-            optionSupportingText = { it.shortName },
-            onSelect = viewModel::onUniversitySelected,
-            onDismiss = { showUniversityPicker = false },
-            searchable = true,
-        )
-    }
     if (showDiscardDialog) {
         ConfirmDialog(
             title = "Bỏ các thay đổi?",

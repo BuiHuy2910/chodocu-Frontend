@@ -1,8 +1,11 @@
 package com.chodocu.app.ui.home
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,14 +22,16 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.EditLocation
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
@@ -44,8 +49,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import com.chodocu.app.data.model.Product
 import com.chodocu.app.data.model.ProductSort
@@ -57,6 +65,7 @@ import com.chodocu.app.ui.components.DropdownChip
 import com.chodocu.app.ui.components.ProductCardPlaceholder
 import com.chodocu.app.ui.components.ProductGridCard
 import com.chodocu.app.ui.components.categoryIcon
+import com.chodocu.app.ui.theme.Radius
 import com.chodocu.app.ui.theme.Space
 
 /** Phần đầu trang chủ: logo, nút thông báo và ô tìm kiếm. */
@@ -109,12 +118,51 @@ internal fun HomeHeader(
     }
 }
 
-/** Hàng chip danh mục + hàng lọc theo trường / sắp xếp. */
+/**
+ * Lời nhắc không chặn người dùng cho tài khoản cũ chưa có khu vực: chạm vào cả khối để mở bảng chọn khu vực,
+ * nút X để tắt (chỉ trong lần mở app này).
+ */
+@Composable
+internal fun LocationPromptBanner(onUpdate: () -> Unit, onDismiss: () -> Unit) {
+    val contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Space.screen, vertical = Space.xs)
+                .clip(RoundedCornerShape(Radius.input))
+                .background(MaterialTheme.colorScheme.primaryContainer)
+                .clickable(onClick = onUpdate)
+                .padding(start = Space.sm, top = Space.xxs, bottom = Space.xxs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.xs),
+        ) {
+            Icon(imageVector = Icons.Outlined.EditLocation, contentDescription = null, tint = contentColor)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Cập nhật khu vực của bạn",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = contentColor,
+                )
+                Text(
+                    text = "Chọn Tỉnh / Thành phố và Phường / Xã để tìm đồ quanh bạn và đăng tin nhanh hơn.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = contentColor,
+                )
+            }
+            IconButton(onClick = onDismiss) {
+                Icon(imageVector = Icons.Outlined.Close, contentDescription = "Để sau", tint = contentColor)
+            }
+        }
+    }
+}
+
+/** Hàng chip danh mục + hàng lọc theo khu vực / sắp xếp. */
 @Composable
 internal fun HomeFilterBar(
     state: HomeUiState,
     onCategorySelected: (Long?) -> Unit,
-    onUniversityClick: () -> Unit,
+    onAreaClick: () -> Unit,
     onSortClick: () -> Unit,
     onClearFilters: () -> Unit,
 ) {
@@ -149,11 +197,12 @@ internal fun HomeFilterBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.xs),
             ) {
+                // "Toàn quốc" khi không lọc; ngược lại là tên tỉnh hoặc "phường / xã, tỉnh"
                 DropdownChip(
-                    label = state.selectedUniversity?.shortName ?: "Tất cả trường",
-                    active = state.query.universityId != null,
-                    onClick = onUniversityClick,
-                    leadingIcon = Icons.Outlined.School,
+                    label = state.area.label.ifEmpty { "Toàn quốc" },
+                    active = state.query.hasLocationFilter,
+                    onClick = onAreaClick,
+                    leadingIcon = Icons.Outlined.Place,
                 )
                 DropdownChip(
                     label = state.query.sort.label,
@@ -170,7 +219,29 @@ internal fun HomeFilterBar(
     }
 }
 
-/** Lưới 2 cột các tin đăng; cuộn tới gần cuối thì tự tải thêm trang mới (không spam lặp). */
+/**
+ * Số cột lưới tin đăng theo bề ngang thật của lưới: điện thoại dọc (< 600dp) luôn 2 cột như cũ;
+ * màn ngang, máy gập, máy tính bảng thì 3–4 cột để thẻ không to quá khổ.
+ */
+private fun productGridColumns(width: Dp): Int = when {
+    width >= 840.dp -> 4
+    width >= 600.dp -> 3
+    else -> 2
+}
+
+/**
+ * Lề trái / phải của ô ở cột [column] trong lưới [columns] cột (lưới không dùng spacedBy theo chiều ngang):
+ * mép màn hình cách [edge], hai thẻ cạnh nhau cách [gap] và mọi thẻ rộng bằng nhau.
+ * Với 2 cột kết quả trùng khớp bố cục cũ (cột trái lề trái [edge], cột phải lề phải [edge]).
+ */
+private fun gridCellPadding(column: Int, columns: Int, edge: Dp, gap: Dp): PaddingValues {
+    val perCell = (edge * 2 + gap * (columns - 1)) / columns
+    val start = (edge + (gap - edge * 2) * column / columns).coerceAtLeast(0.dp)
+    val end = (perCell - start).coerceAtLeast(0.dp)
+    return PaddingValues(start = start, end = end)
+}
+
+/** Lưới các tin đăng (2 cột trên điện thoại); cuộn tới gần cuối thì tự tải thêm trang mới (không spam lặp). */
 @Composable
 internal fun ProductGrid(
     products: List<Product>,
@@ -198,36 +269,37 @@ internal fun ProductGrid(
         }
     }
 
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
-        state = gridState,
-        contentPadding = PaddingValues(bottom = Space.screen),
-        horizontalArrangement = Arrangement.spacedBy(Space.sm),
-        verticalArrangement = Arrangement.spacedBy(Space.sm),
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        if (header != null) {
-            item(key = "home-filter-header", span = { GridItemSpan(maxLineSpan) }) {
-                header()
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val columns = productGridColumns(maxWidth)
+        // Phần đầu (bộ lọc) và chân trang chiếm trọn chiều ngang, nên lề hai bên đặt trên từng thẻ thay vì contentPadding
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
+            state = gridState,
+            contentPadding = PaddingValues(bottom = Space.screen),
+            verticalArrangement = Arrangement.spacedBy(Space.sm),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            if (header != null) {
+                item(key = "home-filter-header", span = { GridItemSpan(maxLineSpan) }) {
+                    header()
+                }
             }
-        }
-        items(products.size, key = { products[it].id }) { index ->
-            val product = products[index]
-            val startPad = if (index % 2 == 0) Space.screen else 0.dp
-            val endPad = if (index % 2 == 1) Space.screen else 0.dp
-            ProductGridCard(
-                product = product,
-                onClick = { onOpenProduct(product.id) },
-                modifier = Modifier.padding(start = startPad, end = endPad),
-            )
-        }
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            GridFooter(
-                hasMore = hasMore,
-                isLoadingMore = isLoadingMore,
-                loadMoreError = loadMoreError,
-                onLoadMore = onLoadMore,
-            )
+            items(products.size, key = { products[it].id }) { index ->
+                val product = products[index]
+                ProductGridCard(
+                    product = product,
+                    onClick = { onOpenProduct(product.id) },
+                    modifier = Modifier.padding(gridCellPadding(index % columns, columns, Space.screen, Space.sm)),
+                )
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                GridFooter(
+                    hasMore = hasMore,
+                    isLoadingMore = isLoadingMore,
+                    loadMoreError = loadMoreError,
+                    onLoadMore = onLoadMore,
+                )
+            }
         }
     }
 }
@@ -260,14 +332,18 @@ private fun GridFooter(hasMore: Boolean, isLoadingMore: Boolean, loadMoreError: 
 /** Khung xương khi đang tải trang đầu. */
 @Composable
 internal fun ProductGridPlaceholder() {
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
-        contentPadding = PaddingValues(Space.screen),
-        horizontalArrangement = Arrangement.spacedBy(Space.sm),
-        verticalArrangement = Arrangement.spacedBy(Space.sm),
-        userScrollEnabled = false,
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        items(6) { ProductCardPlaceholder() }
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val columns = productGridColumns(maxWidth)
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
+            contentPadding = PaddingValues(Space.screen),
+            horizontalArrangement = Arrangement.spacedBy(Space.sm),
+            verticalArrangement = Arrangement.spacedBy(Space.sm),
+            userScrollEnabled = false,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            // Đủ 3 hàng khung xương ở mọi số cột
+            items(columns * 3) { ProductCardPlaceholder() }
+        }
     }
 }

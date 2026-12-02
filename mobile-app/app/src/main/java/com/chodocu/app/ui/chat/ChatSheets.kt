@@ -13,7 +13,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.LocalOffer
-import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,11 +35,11 @@ import com.chodocu.app.core.formatVnd
 import com.chodocu.app.ui.components.ActionSheet
 import com.chodocu.app.ui.components.AppTextField
 import com.chodocu.app.ui.components.MeetupDateTimePicker
-import com.chodocu.app.ui.components.OptionPickerSheet
 import com.chodocu.app.ui.components.PickerField
 import com.chodocu.app.ui.components.PriceTextField
 import com.chodocu.app.ui.components.PrimaryButton
 import com.chodocu.app.ui.components.SheetAction
+import com.chodocu.app.ui.product.MeetupLocationField
 import com.chodocu.app.ui.theme.Radius
 import com.chodocu.app.ui.theme.Space
 import kotlinx.coroutines.launch
@@ -80,7 +79,7 @@ internal fun AttachSheet(
                 icon = Icons.Outlined.Event,
                 label = "Hẹn gặp",
                 description = if (canProposeMeetup) {
-                    "Chọn điểm giao dịch chuẩn của trường và thời gian"
+                    "Nhập địa điểm và chọn thời gian gặp"
                 } else {
                     "Chỉ dùng khi trò chuyện về một món đồ"
                 },
@@ -150,37 +149,40 @@ internal fun OfferDialog(
 }
 
 /**
- * Bảng đề xuất hẹn gặp: người dùng TỰ CHỌN điểm hẹn trong danh sách điểm giao dịch chuẩn của trường
- * (không chọn sẵn) và thời gian hẹn. Nơi gọi tự đóng bảng trong [onSend] / [onDismiss].
+ * Bảng đề xuất hẹn gặp: người dùng TỰ NHẬP điểm hẹn (văn bản tự do, bắt buộc, tối đa 255 ký tự; không điền sẵn,
+ * có chip gợi ý một chạm từ tin đăng qua [suggestion]) và chọn thời gian hẹn.
+ * Nơi gọi tự đóng bảng trong [onSend] / [onDismiss].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MeetupSheet(
-    universityName: String?,
-    meetupSpots: List<String>,
+    suggestion: String?,
     onSend: (location: String, time: LocalDateTime, note: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    var location by rememberSaveable { mutableStateOf<String?>(null) }
+    var location by rememberSaveable { mutableStateOf("") }
     var time by rememberSaveable { mutableStateOf<LocalDateTime?>(null) }
     var note by rememberSaveable { mutableStateOf("") }
     var locationError by remember { mutableStateOf<String?>(null) }
     var timeError by remember { mutableStateOf<String?>(null) }
-    var showSpotPicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
+    // Đã bấm gửi: bỏ qua lần bấm tiếp theo trong lúc bảng đang đóng (tránh gửi 2 thẻ hẹn)
+    var sending by remember { mutableStateOf(false) }
 
     fun submit() {
-        val chosenLocation = location
+        if (sending) return
         val chosenTime = time
-        locationError = if (chosenLocation == null) "Vui lòng chọn điểm hẹn" else null
+        locationError = Validators.meetupLocation(location)
         timeError = when {
             chosenTime == null -> "Vui lòng chọn thời gian hẹn"
             chosenTime.isBefore(LocalDateTime.now()) -> "Thời gian này đã qua, vui lòng chọn lại"
             else -> null
         }
-        if (chosenLocation == null || chosenTime == null || timeError != null) return
+        if (locationError != null || chosenTime == null || timeError != null) return
+        val chosenLocation = location.trim()
+        sending = true
         scope.launch { sheetState.hide() }.invokeOnCompletion { onSend(chosenLocation, chosenTime, note) }
     }
 
@@ -207,14 +209,14 @@ internal fun MeetupSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            PickerField(
-                label = "Điểm hẹn",
+            MeetupLocationField(
                 value = location,
-                placeholder = "Chọn điểm hẹn trong trường",
-                onClick = { showSpotPicker = true },
-                leadingIcon = Icons.Outlined.Place,
+                onValueChange = {
+                    location = it
+                    locationError = null
+                },
+                suggestion = suggestion,
                 error = locationError,
-                required = true,
             )
             PickerField(
                 label = "Thời gian",
@@ -239,21 +241,6 @@ internal fun MeetupSheet(
         }
     }
 
-    if (showSpotPicker) {
-        OptionPickerSheet(
-            title = "Chọn điểm hẹn",
-            options = meetupSpots,
-            selected = location,
-            optionLabel = { it },
-            onSelect = {
-                location = it
-                locationError = null
-            },
-            onDismiss = { showSpotPicker = false },
-            headerNote = "Các điểm giao dịch an toàn của ${universityName ?: "trường"}",
-            emptyText = "Trường này chưa có điểm hẹn chuẩn.",
-        )
-    }
     if (showTimePicker) {
         MeetupDateTimePicker(
             initial = time,

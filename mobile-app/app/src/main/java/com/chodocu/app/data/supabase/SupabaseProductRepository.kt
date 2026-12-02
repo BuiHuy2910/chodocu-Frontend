@@ -11,7 +11,12 @@ import com.chodocu.app.data.model.ProductStatus
 import com.chodocu.app.data.model.ReportReason
 import com.chodocu.app.data.repository.ProductRepository
 
-/** Tin đăng qua các hàm api_search_products, api_create_product, api_toggle_wishlist... */
+/**
+ * Tin đăng qua các hàm api_search_products, api_create_product, api_toggle_wishlist...
+ *
+ * Chế độ trực tiếp là bản cũ: các hàm api_* chưa có khu vực mới (Tỉnh / Phường), nên bộ lọc khu vực bị bỏ qua
+ * và đăng / sửa tin sẽ bị máy chủ từ chối (hàm cũ vẫn bắt buộc p_university_id). Khu vực chỉ chạy đủ qua backend Spring Boot.
+ */
 class SupabaseProductRepository(private val client: SupabaseClient) : ProductRepository {
 
     override suspend fun searchProducts(query: ProductQuery, page: Int, pageSize: Int): PageResult<Product> {
@@ -19,7 +24,6 @@ class SupabaseProductRepository(private val client: SupabaseClient) : ProductRep
             "api_search_products",
             "p_keyword" to query.keyword.trim().ifEmpty { null },
             "p_category_id" to query.categoryId,
-            "p_university_id" to query.universityId,
             "p_sort" to query.sort.name,
             "p_limit" to pageSize,
             "p_offset" to page * pageSize,
@@ -81,8 +85,7 @@ class SupabaseProductRepository(private val client: SupabaseClient) : ProductRep
         "p_condition_note" to conditionNote?.trim()?.ifEmpty { null },
         "p_pass_reason" to passReason?.trim()?.ifEmpty { null },
         "p_category_id" to categoryId,
-        "p_university_id" to universityId,
-        "p_pickup_spot" to pickupSpot,
+        "p_pickup_spot" to pickupSpot.trim().ifEmpty { null },
         "p_image_urls" to imageUrls,
     )
 }

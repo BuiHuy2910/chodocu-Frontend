@@ -41,7 +41,7 @@ import com.chodocu.app.ui.components.PrimaryButton
 import com.chodocu.app.ui.components.StatusTone
 import com.chodocu.app.ui.theme.Space
 
-/** Màn đăng nhập bằng email + mật khẩu (không cần xác thực email sinh viên). */
+/** Màn đăng nhập bằng email + mật khẩu (không có bước xác thực email). */
 @Composable
 fun LoginScreen(onNavigateToRegister: () -> Unit) {
     val viewModel = appViewModel { _ -> LoginViewModel(auth, session) }
@@ -85,7 +85,7 @@ private fun LoginContent(
 
             Text("Đăng nhập", style = MaterialTheme.typography.headlineSmall)
             Text(
-                text = "Mua bán, trao đổi đồ cũ an toàn với sinh viên quanh bạn.",
+                text = "Mua bán, trao đổi đồ cũ an toàn với mọi người quanh bạn.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

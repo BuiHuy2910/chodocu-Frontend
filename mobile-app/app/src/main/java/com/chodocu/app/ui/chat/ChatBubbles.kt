@@ -218,7 +218,7 @@ internal fun SafetyNoticeRow() {
             modifier = Modifier.size(Sizes.icon),
         )
         Text(
-            text = "Hẹn gặp tại điểm giao dịch trong trường, kiểm tra hàng rồi mới thanh toán. " +
+            text = "Hẹn gặp ở nơi công cộng, đông người, kiểm tra hàng rồi mới thanh toán. " +
                 "Không chuyển khoản đặt cọc trước cho người lạ.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

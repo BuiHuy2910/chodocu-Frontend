@@ -99,6 +99,7 @@ fun OrderActionButtons(
                 text = action.label(order),
                 onClick = { onAction(action) },
                 loading = isBusy,
+                contentPadding = CompactButtonPadding,
                 modifier = Modifier.weight(1f).height(COMPACT_BUTTON_HEIGHT),
             )
         }
@@ -109,6 +110,7 @@ fun OrderActionButtons(
                 enabled = !isBusy || layout.primary == null,
                 loading = isBusy && layout.primary == null,
                 contentColor = if (action.isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                contentPadding = CompactButtonPadding,
                 modifier = Modifier.weight(1f).height(COMPACT_BUTTON_HEIGHT),
             )
         }

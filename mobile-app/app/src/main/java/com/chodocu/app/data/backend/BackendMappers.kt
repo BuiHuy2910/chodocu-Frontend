@@ -25,7 +25,7 @@ import com.chodocu.app.data.model.PaymentMethod
 import com.chodocu.app.data.model.Product
 import com.chodocu.app.data.model.ProductCondition
 import com.chodocu.app.data.model.ProductStatus
-import com.chodocu.app.data.model.University
+import com.chodocu.app.data.model.Province
 import com.chodocu.app.data.model.User
 import com.chodocu.app.data.model.UserRole
 import com.chodocu.app.data.model.UserSummary
@@ -33,6 +33,7 @@ import com.chodocu.app.data.model.WalletDeposit
 import com.chodocu.app.data.model.WalletSummary
 import com.chodocu.app.data.model.WalletTransaction
 import com.chodocu.app.data.model.WalletTxType
+import com.chodocu.app.data.model.Ward
 import com.google.gson.JsonObject
 
 /*
@@ -49,9 +50,10 @@ internal fun JsonObject.toUser() = User(
     bio = stringOrNull("bio"),
     dormArea = stringOrNull("dormArea"),
     role = UserRole.fromApi(stringOrNull("role")),
-    universityId = longOrNull("universityId"),
-    universityName = stringOrNull("universityName"),
-    universityShortName = stringOrNull("universityShortName"),
+    provinceId = longOrNull("provinceId"),
+    provinceName = stringOrNull("provinceName"),
+    wardId = longOrNull("wardId"),
+    wardName = stringOrNull("wardName"),
     rating = doubleOrNull("rating"),
     completedDeals = int("completedDeals"),
 )
@@ -61,7 +63,10 @@ private fun JsonObject?.toUserSummary(): UserSummary = UserSummary(
     id = this?.long("id") ?: 0L,
     fullName = this?.string("fullName").orEmpty(),
     avatarUrl = this?.stringOrNull("avatarUrl"),
-    universityShortName = this?.stringOrNull("universityShortName"),
+    provinceId = this?.longOrNull("provinceId"),
+    provinceName = this?.stringOrNull("provinceName"),
+    wardId = this?.longOrNull("wardId"),
+    wardName = this?.stringOrNull("wardName"),
     phone = this?.stringOrNull("phone"),
     rating = this?.doubleOrNull("rating"),
     completedDeals = this?.int("completedDeals") ?: 0,
@@ -73,11 +78,16 @@ internal fun JsonObject.toCategory() = Category(
     icon = stringOrNull("icon"),
 )
 
-internal fun JsonObject.toUniversity() = University(
+/** Tỉnh / Thành phố: {"id": 1, "name": "Hà Nội"}. */
+internal fun JsonObject.toProvince() = Province(
     id = long("id"),
     name = string("name"),
-    shortName = string("shortName"),
-    meetupSpots = University.parseSpots(stringOrNull("safeMeetupSpots")),
+)
+
+/** Phường / Xã: {"id": 4, "name": "Phường Ba Đình"}. */
+internal fun JsonObject.toWard() = Ward(
+    id = long("id"),
+    name = string("name"),
 )
 
 internal fun JsonObject.toProduct() = Product(
@@ -99,9 +109,10 @@ internal fun JsonObject.toProduct() = Product(
     isFavorited = boolean("isFavorited"),
     categoryId = longOrNull("categoryId"),
     categoryName = stringOrNull("categoryName"),
-    universityId = longOrNull("universityId"),
-    universityName = stringOrNull("universityName"),
-    universityShortName = stringOrNull("universityShortName"),
+    provinceId = longOrNull("provinceId"),
+    provinceName = stringOrNull("provinceName"),
+    wardId = longOrNull("wardId"),
+    wardName = stringOrNull("wardName"),
     seller = objectOrNull("seller").toUserSummary(),
     imageUrls = array("imageUrls").strings(),
     createdAt = parseServerInstant(stringOrNull("createdAtIso")),

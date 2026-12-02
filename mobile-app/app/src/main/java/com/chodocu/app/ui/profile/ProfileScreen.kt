@@ -32,7 +32,7 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.CircularProgressIndicator
@@ -149,7 +149,7 @@ fun ProfileScreen(
             }
             MenuSection(title = "Tài khoản") {
                 MenuRow(Icons.Outlined.Notifications, "Thông báo", null, onClick = onOpenNotifications)
-                MenuRow(Icons.Outlined.Person, "Sửa hồ sơ", "Họ tên, số điện thoại, trường, giới thiệu", onClick = onEditProfile)
+                MenuRow(Icons.Outlined.Person, "Sửa hồ sơ", "Họ tên, số điện thoại, khu vực, giới thiệu", onClick = onEditProfile)
                 MenuRow(Icons.Outlined.Lock, "Đổi mật khẩu", null, showDivider = false, onClick = onChangePassword)
             }
             SecondaryButton(
@@ -209,7 +209,7 @@ fun ProfileScreen(
     }
 }
 
-/** Ảnh đại diện (bấm để đổi), họ tên, email, trường, nơi ở và lời giới thiệu. */
+/** Ảnh đại diện (bấm để đổi), họ tên, email, khu vực (Phường / Xã, Tỉnh / Thành phố), khu vực cụ thể và lời giới thiệu. */
 @Composable
 private fun ProfileHeader(user: User, isAvatarBusy: Boolean, onAvatarClick: () -> Unit) {
     SectionCard {
@@ -234,7 +234,8 @@ private fun ProfileHeader(user: User, isAvatarBusy: Boolean, onAvatarClick: () -
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                user.universityName?.takeIf { it.isNotBlank() }?.let { IconText(icon = Icons.Outlined.School, text = it) }
+                // Tài khoản cũ chưa có khu vực thì ẩn dòng này (trang chủ đã nhắc cập nhật)
+                user.locationLabel.takeIf { it.isNotBlank() }?.let { IconText(icon = Icons.Outlined.Place, text = it) }
                 user.dormArea?.takeIf { it.isNotBlank() }?.let { IconText(icon = Icons.Outlined.Home, text = it) }
             }
         }

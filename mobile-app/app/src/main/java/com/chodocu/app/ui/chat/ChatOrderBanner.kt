@@ -150,7 +150,7 @@ internal fun ChatOrderBanner(
     }
 }
 
-/** "150.000 đ · Sảnh nhà A · 09:30, Thứ Ba 17/11/2026". */
+/** "150.000 đ · Quán cà phê 12 Nguyễn Huệ · 09:30, Thứ Ba 17/11/2026". */
 private fun Order.summaryLine(): String = listOfNotNull(
     formatPrice(offeredPrice, isFree = false),
     meetupLocation?.takeIf { it.isNotBlank() },

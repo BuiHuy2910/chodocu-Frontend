@@ -39,19 +39,25 @@ interface BackendApi {
     @PUT("auth/password")
     suspend fun changePassword(@Body body: JsonObject): Response<JsonObject>
 
-    // ---- Danh mục, trường ----
+    // ---- Danh mục, khu vực ----
     @GET("categories")
     suspend fun categories(): Response<JsonObject>
 
-    @GET("universities")
-    suspend fun universities(): Response<JsonObject>
+    /** Tỉnh / Thành phố: [{"id": ..., "name": ...}], đã sắp theo chữ cái tiếng Việt. */
+    @GET("provinces")
+    suspend fun provinces(): Response<JsonObject>
+
+    /** Phường / Xã của một tỉnh: [{"id": ..., "name": ...}]; mã tỉnh không có thì trả 404. */
+    @GET("provinces/{id}/wards")
+    suspend fun wards(@Path("id") provinceId: Long): Response<JsonObject>
 
     // ---- Tin đăng ----
     @GET("products")
     suspend fun searchProducts(
         @Query("keyword") keyword: String?,
         @Query("categoryId") categoryId: Long?,
-        @Query("universityId") universityId: Long?,
+        @Query("provinceId") provinceId: Long?,
+        @Query("wardId") wardId: Long?,
         @Query("page") page: Int,
         @Query("size") size: Int,
         @Query("sortBy") sortBy: String,

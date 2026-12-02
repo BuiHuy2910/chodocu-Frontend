@@ -7,12 +7,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -29,20 +33,30 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination
@@ -84,6 +98,24 @@ private val rightTabs = listOf(
     BottomTab("Tài khoản", Routes.PROFILE, Routes.PROFILE, Icons.Outlined.Person, Icons.Filled.Person),
 )
 private val tabRoutes = (leftTabs + rightTabs).map { it.routePattern }.toSet()
+
+/** Nhãn nút "Đăng tin" ở giữa thanh điều hướng. */
+private const val POST_LABEL = "Đăng tin"
+
+/** Nhãn của cả 5 mục theo đúng thứ tự trên thanh — dùng để tính cỡ chữ chung. */
+private val navLabels: List<String> = leftTabs.map { it.label } + POST_LABEL + rightTabs.map { it.label }
+
+/** Bề ngang tối đa của dãy mục trên màn ngang / tablet (điện thoại dọc luôn nhỏ hơn nên không đổi). */
+private val BOTTOM_BAR_MAX_WIDTH = 600.dp
+
+/** Khoảng cách Material3 NavigationBar đặt giữa các mục (Arrangement.spacedBy 8dp). */
+private val NAV_ITEM_SPACING = 8.dp
+
+/** Chừa thêm một chút để chữ không sát mép ô. */
+private val NAV_LABEL_SAFETY_MARGIN = 4.dp
+
+/** Không thu nhỏ chữ nhãn quá 75% cỡ gốc; dài hơn nữa thì cắt bằng "…". */
+private const val MIN_LABEL_SCALE = 0.75f
 
 /**
  * Khung chính sau khi đăng nhập: NavHost các màn hình + thanh điều hướng dưới (chỉ hiện ở 4 tab chính).
@@ -203,32 +235,59 @@ private fun AppBottomBar(
 ) {
     Column {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-            leftTabs.forEach { tab ->
-                TabItem(tab, currentDestination, badgeCount = if (tab.routePattern == Routes.INBOX) unreadMessages else 0, onTabClick)
-            }
-            // Nút "Đăng tin" nổi bật ở giữa — mở màn đăng tin, không phải một tab
-            NavigationBarItem(
-                selected = false,
-                onClick = onPostClick,
-                icon = {
-                    Box(
-                        modifier = Modifier.size(40.dp).clip(CircleShape).background(BrandOrange),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Outlined.Add, contentDescription = null, tint = Color.White)
-                    }
-                },
-                label = { Text("Đăng tin", style = MaterialTheme.typography.labelSmall) },
-                colors = navItemColors(),
-            )
-            rightTabs.forEach { tab ->
-                TabItem(
-                    tab = tab,
-                    currentDestination = currentDestination,
-                    badgeCount = if (tab.routePattern == Routes.ORDERS) pendingOrders else 0,
-                    onTabClick = onTabClick,
+        // Nền trải hết bề ngang (kể cả vùng thanh hệ thống); các mục nằm giữa, tối đa BOTTOM_BAR_MAX_WIDTH
+        // để màn ngang / tablet không bị dàn quá thưa. Điện thoại dọc (< 600dp) trông y như trước.
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(NavigationBarDefaults.windowInsets),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                val labelStyle = rememberFittedLabelStyle(
+                    labels = navLabels,
+                    barWidth = min(maxWidth, BOTTOM_BAR_MAX_WIDTH),
                 )
+                NavigationBar(
+                    modifier = Modifier.widthIn(max = BOTTOM_BAR_MAX_WIDTH),
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 0.dp,
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                ) {
+                    leftTabs.forEach { tab ->
+                        TabItem(
+                            tab = tab,
+                            currentDestination = currentDestination,
+                            badgeCount = if (tab.routePattern == Routes.INBOX) unreadMessages else 0,
+                            labelStyle = labelStyle,
+                            onTabClick = onTabClick,
+                        )
+                    }
+                    // Nút "Đăng tin" nổi bật ở giữa — mở màn đăng tin, không phải một tab
+                    NavigationBarItem(
+                        selected = false,
+                        onClick = onPostClick,
+                        icon = {
+                            Box(
+                                modifier = Modifier.size(40.dp).clip(CircleShape).background(BrandOrange),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Outlined.Add, contentDescription = null, tint = Color.White)
+                            }
+                        },
+                        label = { NavLabel(POST_LABEL, labelStyle) },
+                        colors = navItemColors(),
+                    )
+                    rightTabs.forEach { tab ->
+                        TabItem(
+                            tab = tab,
+                            currentDestination = currentDestination,
+                            badgeCount = if (tab.routePattern == Routes.ORDERS) pendingOrders else 0,
+                            labelStyle = labelStyle,
+                            onTabClick = onTabClick,
+                        )
+                    }
+                }
             }
         }
     }
@@ -239,6 +298,7 @@ private fun RowScope.TabItem(
     tab: BottomTab,
     currentDestination: NavDestination?,
     badgeCount: Int,
+    labelStyle: TextStyle,
     onTabClick: (BottomTab) -> Unit,
 ) {
     val selected = currentDestination?.hierarchy?.any { it.route == tab.routePattern } == true
@@ -250,9 +310,52 @@ private fun RowScope.TabItem(
                 Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null)
             }
         },
-        label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
+        label = { NavLabel(tab.label, labelStyle) },
         colors = navItemColors(),
     )
+}
+
+/** Nhãn thanh điều hướng: luôn 1 dòng; nếu vẫn quá dài sau khi đã thu nhỏ chữ thì cắt bằng "…". */
+@Composable
+private fun NavLabel(text: String, style: TextStyle) {
+    Text(
+        text = text,
+        style = style,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/**
+ * Cỡ chữ nhãn dùng CHUNG cho cả 5 mục, tính theo bề ngang thật của thanh:
+ * đo nhãn dài nhất ở cỡ labelSmall (đã gồm tỉ lệ cỡ chữ hệ thống vì đơn vị sp),
+ * nếu không vừa 1 ô thì thu nhỏ đều tất cả (tối thiểu MIN_LABEL_SCALE), tránh chữ bị xuống dòng
+ * trên máy màn hẹp, khi phóng to cỡ chữ hoặc "Kích thước hiển thị" của Android.
+ */
+@Composable
+private fun rememberFittedLabelStyle(labels: List<String>, barWidth: Dp): TextStyle {
+    val base = MaterialTheme.typography.labelSmall
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    return remember(labels, barWidth, base, measurer, density) {
+        val itemCount = labels.size
+        val itemWidth = (barWidth - NAV_ITEM_SPACING * (itemCount - 1)) / itemCount - NAV_LABEL_SAFETY_MARGIN
+        val itemWidthPx = with(density) { itemWidth.toPx() }
+        val widestPx = labels.maxOf { label ->
+            measurer.measure(text = label, style = base, maxLines = 1, softWrap = false).size.width
+        }
+        if (widestPx <= 0 || widestPx <= itemWidthPx) {
+            base
+        } else {
+            val scale = (itemWidthPx / widestPx).coerceIn(MIN_LABEL_SCALE, 1f)
+            base.copy(
+                fontSize = if (base.fontSize.isSp) base.fontSize * scale else base.fontSize,
+                lineHeight = if (base.lineHeight.isSp) base.lineHeight * scale else base.lineHeight,
+                letterSpacing = 0.sp,
+            )
+        }
+    }
 }
 
 @Composable

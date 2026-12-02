@@ -25,6 +25,12 @@ import com.chodocu.app.ui.theme.Radius
 import com.chodocu.app.ui.theme.Sizes
 import com.chodocu.app.ui.theme.Space
 
+/** Lề trong mặc định của nút. */
+private val DefaultButtonPadding = PaddingValues(horizontal = Space.lg)
+
+/** Lề trong hẹp cho nút nhỏ xếp nhiều nút trên một hàng (thao tác đơn hàng), để chữ đủ chỗ trên màn hẹp. */
+val CompactButtonPadding = PaddingValues(horizontal = Space.sm)
+
 /**
  * Nút hành động chính (nền xanh thương hiệu). Khi [loading] = true hiện vòng xoay và bỏ qua thao tác bấm.
  * Mặc định không tự giãn ngang: truyền `Modifier.fillMaxWidth()` khi cần.
@@ -39,13 +45,14 @@ fun PrimaryButton(
     icon: ImageVector? = null,
     containerColor: Color = MaterialTheme.colorScheme.primary,
     contentColor: Color = MaterialTheme.colorScheme.onPrimary,
+    contentPadding: PaddingValues = DefaultButtonPadding,
 ) {
     Button(
         onClick = { if (!loading) onClick() },
         modifier = modifier.heightIn(min = Sizes.buttonHeight),
         enabled = enabled,
         shape = RoundedCornerShape(Radius.button),
-        contentPadding = PaddingValues(horizontal = Space.lg),
+        contentPadding = contentPadding,
         colors = ButtonDefaults.buttonColors(containerColor = containerColor, contentColor = contentColor),
         elevation = null,
     ) {
@@ -63,13 +70,14 @@ fun SecondaryButton(
     loading: Boolean = false,
     icon: ImageVector? = null,
     contentColor: Color = MaterialTheme.colorScheme.primary,
+    contentPadding: PaddingValues = DefaultButtonPadding,
 ) {
     OutlinedButton(
         onClick = { if (!loading) onClick() },
         modifier = modifier.heightIn(min = Sizes.buttonHeight),
         enabled = enabled,
         shape = RoundedCornerShape(Radius.button),
-        contentPadding = PaddingValues(horizontal = Space.lg),
+        contentPadding = contentPadding,
         border = BorderStroke(Sizes.border, MaterialTheme.colorScheme.outline),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = contentColor),
     ) {

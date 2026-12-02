@@ -16,7 +16,6 @@ import com.chodocu.app.data.model.Product
 import com.chodocu.app.data.model.SendMessageInput
 import com.chodocu.app.data.model.UploadFolder
 import com.chodocu.app.data.model.UserSummary
-import com.chodocu.app.data.repository.CatalogRepository
 import com.chodocu.app.data.repository.ChatRepository
 import com.chodocu.app.data.repository.OrderRepository
 import com.chodocu.app.data.repository.ProductRepository
@@ -56,8 +55,6 @@ data class ChatThreadUiState(
     val pending: List<PendingMessage> = emptyList(),
     /** Món đồ hai người đang trao đổi (null nếu chat không gắn món đồ nào). */
     val product: Product? = null,
-    /** Điểm hẹn chuẩn của trường đăng món đồ — người dùng chọn trong danh sách này. */
-    val meetupSpots: List<String> = emptyList(),
     /** Đơn đặt mua đang mở giữa hai người (chờ xác nhận / đã chốt hẹn / đang khiếu nại). */
     val activeOrder: Order? = null,
     val isOrderActionRunning: Boolean = false,
@@ -72,7 +69,7 @@ data class ChatThreadUiState(
     /** Trả giá chỉ có ý nghĩa với món đồ có giá bán. */
     val canSendOffer: Boolean get() = product != null && !product.isFree
 
-    /** Hẹn gặp cần món đồ để biết trường (danh sách điểm hẹn chuẩn). */
+    /** Hẹn gặp luôn gắn với một món đồ (điểm hẹn gợi ý lấy từ tin đăng của món đó). */
     val canProposeMeetup: Boolean get() = product != null
 
     /** Gợi ý câu hỏi nhanh cho người mua khi cuộc trò chuyện còn trống. */
@@ -96,7 +93,6 @@ class ChatThreadViewModel(
     private val chat: ChatRepository,
     private val products: ProductRepository,
     private val orders: OrderRepository,
-    private val catalog: CatalogRepository,
     private val uploads: UploadRepository,
     session: SessionManager,
     handle: SavedStateHandle,
@@ -200,7 +196,7 @@ class ChatThreadViewModel(
         }
     }
 
-    /** Tải lại món đồ (kèm điểm hẹn của trường) và đơn đang mở, chạy song song. */
+    /** Tải lại món đồ và đơn đang mở, chạy song song. */
     private suspend fun refreshContext() {
         coroutineScope {
             launch { loadProduct() }
@@ -211,19 +207,8 @@ class ChatThreadViewModel(
     private suspend fun loadProduct() {
         val productId = contextProductId ?: return
         safeCall { products.getProduct(productId) }
-            .onSuccess { product ->
-                _uiState.update { it.copy(product = product) }
-                if (_uiState.value.meetupSpots.isEmpty()) loadMeetupSpots(product.universityId)
-            }
+            .onSuccess { product -> _uiState.update { it.copy(product = product) } }
         // Lỗi: bỏ qua — vẫn nhắn tin được, chỉ ẩn thẻ món đồ và các nút trả giá / hẹn gặp
-    }
-
-    private suspend fun loadMeetupSpots(universityId: Long?) {
-        if (universityId == null) return
-        safeCall { catalog.getUniversities() }.onSuccess { list ->
-            val spots = list.firstOrNull { it.id == universityId }?.meetupSpots.orEmpty()
-            _uiState.update { it.copy(meetupSpots = spots) }
-        }
     }
 
     /** Tìm đơn chưa kết thúc mới nhất giữa hai người (cho món đồ đang trao đổi nếu biết). */

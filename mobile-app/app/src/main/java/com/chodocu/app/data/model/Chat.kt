@@ -58,6 +58,7 @@ data class SendMessageInput(
     val content: String = "",
     val imageUrl: String? = null,
     val offeredPrice: Long? = null,
+    /** Tin MEETUP: địa điểm hẹn gặp là văn bản tự nhập, bắt buộc, tối đa 255 ký tự (xem Validators.meetupLocation). */
     val meetupLocation: String? = null,
     val meetupTime: LocalDateTime? = null,
 )

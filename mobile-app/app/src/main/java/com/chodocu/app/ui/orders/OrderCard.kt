@@ -144,7 +144,8 @@ internal fun OrderCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = listOfNotNull(partner.fullName, partner.universityShortName).joinToString(" · "),
+                    text = listOfNotNull(partner.fullName, partner.locationLabel.takeIf { it.isNotBlank() })
+                        .joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

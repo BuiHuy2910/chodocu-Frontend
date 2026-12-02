@@ -6,9 +6,8 @@ import com.chodocu.app.core.Validators
 import com.chodocu.app.core.safeCall
 import com.chodocu.app.data.common.toUserMessage
 import com.chodocu.app.data.model.RegisterInput
-import com.chodocu.app.data.model.University
 import com.chodocu.app.data.repository.AuthRepository
-import com.chodocu.app.data.repository.CatalogRepository
+import com.chodocu.app.ui.components.LocationSelection
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,53 +19,35 @@ data class RegisterErrors(
     val fullName: String? = null,
     val email: String? = null,
     val phone: String? = null,
-    val university: String? = null,
+    val province: String? = null,
+    val ward: String? = null,
     val password: String? = null,
     val confirmPassword: String? = null,
 ) {
     val hasAny: Boolean
-        get() = listOf(fullName, email, phone, university, password, confirmPassword).any { it != null }
+        get() = listOf(fullName, email, phone, province, ward, password, confirmPassword).any { it != null }
 }
 
-/** Trạng thái màn đăng ký. Trường đại học ban đầu để trống — người dùng phải tự chọn. */
+/** Trạng thái màn đăng ký. Tỉnh / Thành phố và Phường / Xã ban đầu để trống — người dùng phải tự chọn. */
 data class RegisterUiState(
     val fullName: String = "",
     val email: String = "",
     val phone: String = "",
     val password: String = "",
     val confirmPassword: String = "",
-    val university: University? = null,
-    val universities: List<University> = emptyList(),
-    val isLoadingUniversities: Boolean = true,
-    val universitiesError: String? = null,
+    val location: LocationSelection = LocationSelection(),
     val errors: RegisterErrors = RegisterErrors(),
     val isSubmitting: Boolean = false,
     val errorMessage: String? = null,
 )
 
-/** Đăng ký tài khoản: họ tên, email, số điện thoại, trường, mật khẩu. Không có bước xác thực email. */
+/** Đăng ký tài khoản: họ tên, email, số điện thoại, khu vực, mật khẩu. Không có bước xác thực email. */
 class RegisterViewModel(
     private val auth: AuthRepository,
-    private val catalog: CatalogRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(RegisterUiState())
     val uiState: StateFlow<RegisterUiState> = _uiState.asStateFlow()
-
-    init {
-        loadUniversities()
-    }
-
-    fun loadUniversities() {
-        _uiState.update { it.copy(isLoadingUniversities = true, universitiesError = null) }
-        viewModelScope.launch {
-            safeCall { catalog.getUniversities() }
-                .onSuccess { list -> _uiState.update { it.copy(universities = list, isLoadingUniversities = false) } }
-                .onFailure { error ->
-                    _uiState.update { it.copy(isLoadingUniversities = false, universitiesError = error.toUserMessage()) }
-                }
-        }
-    }
 
     // Mỗi lần sửa một ô thì xóa lỗi của riêng ô đó
     fun onFullNameChange(value: String) = edit { it.copy(fullName = value, errors = it.errors.copy(fullName = null)) }
@@ -80,23 +61,33 @@ class RegisterViewModel(
     fun onConfirmPasswordChange(value: String) =
         edit { it.copy(confirmPassword = value, errors = it.errors.copy(confirmPassword = null)) }
 
-    fun onUniversitySelected(university: University) =
-        edit { it.copy(university = university, errors = it.errors.copy(university = null)) }
+    /** Chọn tỉnh hoặc phường / xã (đổi tỉnh thì LocationFields đã bỏ phường / xã cũ). Ô nào đã có giá trị thì hết báo lỗi. */
+    fun onLocationChange(location: LocationSelection) = edit {
+        it.copy(
+            location = location,
+            errors = it.errors.copy(
+                province = if (location.province != null) null else it.errors.province,
+                ward = if (location.ward != null) null else it.errors.ward,
+            ),
+        )
+    }
 
     fun submit() {
         val state = _uiState.value
         if (state.isSubmitting) return
 
+        val province = state.location.province
+        val ward = state.location.ward
         val errors = RegisterErrors(
             fullName = Validators.fullName(state.fullName),
             email = Validators.email(state.email),
             phone = Validators.phone(state.phone),
-            university = if (state.university == null) "Vui lòng chọn trường của bạn" else null,
+            province = Validators.province(province?.id),
+            ward = Validators.ward(ward?.id),
             password = Validators.password(state.password),
             confirmPassword = Validators.confirmPassword(state.password, state.confirmPassword),
         )
-        val university = state.university
-        if (errors.hasAny || university == null) {
+        if (errors.hasAny || province == null || ward == null) {
             _uiState.update { it.copy(errors = errors) }
             return
         }
@@ -106,7 +97,8 @@ class RegisterViewModel(
             email = Validators.normalizeEmail(state.email),
             phone = Validators.normalizePhone(state.phone),
             password = state.password,
-            universityId = university.id,
+            provinceId = province.id,
+            wardId = ward.id,
         )
         _uiState.update { it.copy(isSubmitting = true, errorMessage = null) }
         viewModelScope.launch {

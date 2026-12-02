@@ -62,7 +62,7 @@ fun AppFilterChip(
     )
 }
 
-/** Chip mở bảng chọn (ví dụ "Trường: UIT", "Sắp xếp: Mới nhất"), có mũi tên xuống ở cuối. */
+/** Chip mở bảng chọn (ví dụ "Khu vực: Toàn quốc", "Sắp xếp: Mới nhất"), có mũi tên xuống ở cuối. */
 @Composable
 fun DropdownChip(
     label: String,

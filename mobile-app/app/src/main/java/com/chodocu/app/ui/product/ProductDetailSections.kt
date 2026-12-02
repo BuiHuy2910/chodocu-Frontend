@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
@@ -20,9 +21,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +33,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.chodocu.app.core.formatCompactCount
@@ -55,13 +58,26 @@ import com.chodocu.app.ui.theme.Space
 
 private val cardPadding = Modifier.padding(horizontal = Space.screen)
 
-/** Ảnh sản phẩm: vuốt ngang để xem ảnh khác, chạm để phóng to. */
+/** Khung ảnh sản phẩm không cao quá tỉ lệ này của chiều cao màn hình (chỉ có tác dụng ở màn ngang / màn rộng). */
+private const val MAX_GALLERY_HEIGHT_FRACTION = 0.6f
+
+/**
+ * Ảnh sản phẩm: vuốt ngang để xem ảnh khác, chạm để phóng to.
+ * Điện thoại dọc: khung 4:3 trọn bề ngang như cũ. Màn ngang / máy tính bảng (khung 4:3 sẽ cao hơn 60% màn hình):
+ * khung thấp lại còn 60% chiều cao màn hình và ảnh hiện trọn vẹn ở giữa thay vì bị cắt, để không phải cuộn qua
+ * một tấm ảnh cao hơn cả màn hình.
+ */
 @Composable
 internal fun ProductGallery(imageUrls: List<String>, title: String, onOpenImage: (Int) -> Unit) {
-    val galleryModifier = Modifier
-        .fillMaxWidth()
-        .aspectRatio(4f / 3f)
-        .background(MaterialTheme.colorScheme.surfaceVariant)
+    val configuration = LocalConfiguration.current
+    val maxHeight = configuration.screenHeightDp.dp * MAX_GALLERY_HEIGHT_FRACTION
+    val capped = configuration.screenWidthDp.dp * 3f / 4f > maxHeight
+    val galleryModifier = if (capped) {
+        Modifier.fillMaxWidth().height(maxHeight)
+    } else {
+        Modifier.fillMaxWidth().aspectRatio(4f / 3f)
+    }.background(MaterialTheme.colorScheme.surfaceVariant)
+    val contentScale = if (capped) ContentScale.Fit else ContentScale.Crop
     if (imageUrls.isEmpty()) {
         RemoteImage(url = null, contentDescription = title, modifier = galleryModifier)
         return
@@ -73,6 +89,7 @@ internal fun ProductGallery(imageUrls: List<String>, title: String, onOpenImage:
                 url = imageUrls[page],
                 contentDescription = "$title - ảnh ${page + 1}",
                 modifier = Modifier.fillMaxSize().clickable { onOpenImage(page) },
+                contentScale = contentScale,
             )
         }
         if (imageUrls.size > 1) {
@@ -126,7 +143,7 @@ internal fun ProductHeader(product: Product) {
             }
         }
         val meta = listOfNotNull(
-            product.universityShortName,
+            product.locationLabel.takeIf { it.isNotBlank() },
             formatRelativeTime(product.createdAt).takeIf { it.isNotEmpty() },
             "${formatCompactCount(product.viewCount)} lượt xem",
             "${formatCompactCount(product.favoriteCount)} lượt lưu",
@@ -175,14 +192,17 @@ internal fun ProductStatusNotice(product: Product, isOwner: Boolean) {
     InlineBanner(title = notice.first, text = notice.second, tone = notice.third, modifier = cardPadding)
 }
 
-/** Thông tin chính: tình trạng, danh mục, trường, điểm giao dịch. */
+/** Thông tin chính: tình trạng, danh mục, khu vực, điểm giao dịch (khu vực và điểm giao dịch ẩn đi khi tin không có). */
 @Composable
 internal fun ProductInfoCard(product: Product) {
     SectionCard(title = "Thông tin", modifier = cardPadding) {
         InfoRow(icon = Icons.Outlined.Inventory2, label = "Tình trạng", value = product.condition.label)
         product.categoryName?.let { InfoRow(icon = Icons.Outlined.Category, label = "Danh mục", value = it) }
-        product.universityName?.let { InfoRow(icon = Icons.Outlined.School, label = "Trường", value = it) }
-        product.pickupSpot?.let { InfoRow(icon = Icons.Outlined.Place, label = "Điểm giao dịch", value = it) }
+        product.locationLabel.takeIf { it.isNotBlank() }
+            ?.let { InfoRow(icon = Icons.Outlined.LocationOn, label = "Khu vực", value = it) }
+        // Địa điểm giao dịch cụ thể do người bán tự nhập, không bắt buộc
+        product.pickupSpot?.takeIf { it.isNotBlank() }
+            ?.let { InfoRow(icon = Icons.Outlined.Place, label = "Điểm giao dịch", value = it) }
         InfoRow(icon = Icons.Outlined.Schedule, label = "Đăng lúc", value = formatRelativeTime(product.createdAt))
     }
 }
@@ -208,7 +228,7 @@ private fun LabeledText(label: String, text: String) {
     }
 }
 
-/** Thẻ người bán: ảnh đại diện (chữ cái đầu nếu chưa có ảnh), trường, số giao dịch thành công. */
+/** Thẻ người bán: ảnh đại diện (chữ cái đầu nếu chưa có ảnh), khu vực, số giao dịch thành công. */
 @Composable
 internal fun SellerCard(product: Product, isOwner: Boolean, onChat: () -> Unit) {
     val seller = product.seller
@@ -234,7 +254,7 @@ internal fun SellerCard(product: Product, isOwner: Boolean, onChat: () -> Unit) 
 }
 
 private fun sellerStats(seller: UserSummary): String = listOfNotNull(
-    seller.universityShortName,
+    seller.locationLabel.takeIf { it.isNotBlank() },
     "${seller.completedDeals} giao dịch thành công",
     seller.rating?.takeIf { it > 0 }?.let { "%.1f sao".format(it) },
 ).joinToString(" · ")
@@ -244,7 +264,7 @@ private fun sellerStats(seller: UserSummary): String = listOfNotNull(
 internal fun SafetyTipsCard() {
     SectionCard(title = "Giao dịch an toàn", modifier = cardPadding) {
         listOf(
-            "Hẹn gặp tại điểm giao dịch công khai trong trường, vào ban ngày.",
+            "Hẹn gặp ở nơi công cộng, đông người, vào ban ngày.",
             "Kiểm tra kỹ món đồ trước khi trả tiền.",
             "Không chuyển khoản đặt cọc trước cho người chưa gặp mặt.",
         ).forEach { tip ->

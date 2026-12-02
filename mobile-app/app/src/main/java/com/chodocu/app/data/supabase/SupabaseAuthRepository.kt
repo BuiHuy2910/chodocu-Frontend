@@ -12,7 +12,12 @@ import com.google.gson.JsonObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Đăng nhập / đăng ký / hồ sơ qua các hàm api_login, api_register, api_me... */
+/**
+ * Đăng nhập / đăng ký / hồ sơ qua các hàm api_login, api_register, api_me...
+ *
+ * Chế độ trực tiếp là bản cũ: các hàm api_* chưa có khu vực mới (Tỉnh / Phường) và vẫn bắt buộc p_university_id,
+ * nên đăng ký / sửa hồ sơ ở chế độ này sẽ bị máy chủ từ chối. Khu vực chỉ chạy đủ qua backend Spring Boot.
+ */
 class SupabaseAuthRepository(
     private val client: SupabaseClient,
     private val session: SessionManager,
@@ -35,7 +40,6 @@ class SupabaseAuthRepository(
             "p_email" to input.email.trim(),
             "p_phone" to input.phone.trim(),
             "p_password" to input.password,
-            "p_university_id" to input.universityId,
             authenticated = false,
         )
         return saveSession(result)
@@ -67,10 +71,13 @@ class SupabaseAuthRepository(
             "api_update_profile",
             "p_full_name" to input.fullName.trim(),
             "p_phone" to input.phone.trim(),
-            "p_university_id" to input.universityId,
             "p_dorm_area" to input.dormArea?.trim(),
             "p_bio" to input.bio?.trim(),
         ).toUser().also(session::updateUser)
+
+    /** Hàm api_update_profile cũ không có tham số khu vực mới nên không cập nhật riêng khu vực được. */
+    override suspend fun updateLocation(provinceId: Long, wardId: Long): User =
+        throw ApiException("Cập nhật khu vực (Tỉnh / Thành phố, Phường / Xã) yêu cầu kết nối Backend Spring Boot.")
 
     override suspend fun updateAvatar(avatarUrl: String?): User =
         client.callObject("api_update_avatar", "p_avatar_url" to avatarUrl)

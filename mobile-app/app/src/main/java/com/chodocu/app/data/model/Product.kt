@@ -59,6 +59,7 @@ data class Product(
     val condition: ProductCondition,
     val conditionNote: String?,
     val passReason: String?,
+    /** Địa điểm giao dịch cụ thể do người bán tự nhập (tùy chọn, null / rỗng nếu không có). */
     val pickupSpot: String?,
     val status: ProductStatus,
     val rejectReason: String?,
@@ -67,13 +68,18 @@ data class Product(
     val isFavorited: Boolean,
     val categoryId: Long?,
     val categoryName: String?,
-    val universityId: Long?,
-    val universityName: String?,
-    val universityShortName: String?,
+    /** Khu vực của tin; null với tin cũ đăng trước khi có Tỉnh / Phường. */
+    val provinceId: Long?,
+    val provinceName: String?,
+    val wardId: Long?,
+    val wardName: String?,
     val seller: UserSummary,
     val imageUrls: List<String>,
     val createdAt: Instant?,
 ) {
+    /** "Phường Ba Đình, Hà Nội" (phần nào thiếu thì bỏ qua); rỗng khi tin chưa có khu vực (giao diện ẩn dòng này). */
+    val locationLabel: String get() = locationLabelOf(wardName, provinceName)
+
     /** Ảnh bìa = ảnh đầu tiên. */
     val coverImage: String? get() = imageUrls.firstOrNull()
 
@@ -89,13 +95,20 @@ data class Product(
     val isAvailable: Boolean get() = status == ProductStatus.APPROVED
 }
 
-/** Bộ lọc tìm kiếm trang chủ. */
+/**
+ * Bộ lọc tìm kiếm trang chủ. Lọc khu vực theo `provinceId` (cả tỉnh) hoặc thêm `wardId` (một phường / xã);
+ * cả hai null = toàn quốc.
+ */
 data class ProductQuery(
     val keyword: String = "",
     val categoryId: Long? = null,
-    val universityId: Long? = null,
+    val provinceId: Long? = null,
+    val wardId: Long? = null,
     val sort: ProductSort = ProductSort.NEWEST,
-)
+) {
+    /** Đang lọc theo khu vực (tỉnh hoặc phường / xã). */
+    val hasLocationFilter: Boolean get() = provinceId != null || wardId != null
+}
 
 /** Một trang kết quả, `hasMore` = còn trang sau. */
 data class PageResult<T>(
@@ -103,7 +116,11 @@ data class PageResult<T>(
     val hasMore: Boolean,
 )
 
-/** Dữ liệu form đăng / sửa tin. `imageUrls` là ảnh đã tải lên xong. */
+/**
+ * Dữ liệu form đăng / sửa tin. `imageUrls` là ảnh đã tải lên xong.
+ * Khu vực (`provinceId` + `wardId`) bắt buộc; `pickupSpot` là địa điểm giao dịch cụ thể, tùy chọn
+ * (rỗng / chỉ có khoảng trắng thì không gửi lên máy chủ).
+ */
 data class ProductInput(
     val title: String,
     val description: String,
@@ -115,7 +132,8 @@ data class ProductInput(
     val conditionNote: String?,
     val passReason: String?,
     val categoryId: Long,
-    val universityId: Long,
-    val pickupSpot: String,
+    val provinceId: Long,
+    val wardId: Long,
+    val pickupSpot: String = "",
     val imageUrls: List<String>,
 )

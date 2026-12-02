@@ -1,8 +1,9 @@
 package com.chodocu.app.data.model
 
-/** Vai trò tài khoản. Sinh viên dùng app; admin/kiểm duyệt viên dùng trang quản trị. */
+/** Vai trò tài khoản. Người dùng thường dùng app; admin/kiểm duyệt viên dùng trang quản trị. */
 enum class UserRole(val label: String) {
-    STUDENT("Sinh viên"),
+    // Tên hằng số STUDENT giữ nguyên (trùng enum Role của backend), chỉ nhãn hiển thị là "Người dùng"
+    STUDENT("Người dùng"),
     MODERATOR("Kiểm duyệt viên"),
     ADMIN("Quản trị viên");
 
@@ -12,7 +13,12 @@ enum class UserRole(val label: String) {
     }
 }
 
-/** Người dùng đang đăng nhập (đầy đủ thông tin hồ sơ). */
+/**
+ * Người dùng đang đăng nhập (đầy đủ thông tin hồ sơ).
+ * Khu vực (`province*`, `ward*`) là null với tài khoản cũ chưa chọn khu vực, và có thể mới chỉ có tỉnh mà chưa có
+ * phường / xã (dữ liệu cũ được gán tỉnh tự động). Hồ sơ được lưu nguyên dạng JSON trong SessionManager nên chỉ
+ * thêm trường nullable: bản lưu của phiên bản app cũ vẫn đọc được (trường mới = null).
+ */
 data class User(
     val id: Long,
     val email: String,
@@ -22,17 +28,27 @@ data class User(
     val bio: String?,
     val dormArea: String?,
     val role: UserRole,
-    val universityId: Long?,
-    val universityName: String?,
-    val universityShortName: String?,
+    val provinceId: Long?,
+    val provinceName: String?,
+    val wardId: Long?,
+    val wardName: String?,
     val rating: Double?,
     val completedDeals: Int,
 ) {
+    /** "Phường Ba Đình, Hà Nội" (phần nào thiếu thì bỏ qua); rỗng khi chưa có khu vực nào. */
+    val locationLabel: String get() = locationLabelOf(wardName, provinceName)
+
+    /** Đã có đủ cả Tỉnh / Thành phố và Phường / Xã. False = tài khoản cũ cần "Cập nhật khu vực của bạn". */
+    val hasLocation: Boolean get() = provinceId != null && wardId != null
+
     fun toSummary() = UserSummary(
         id = id,
         fullName = fullName,
         avatarUrl = avatarUrl,
-        universityShortName = universityShortName,
+        provinceId = provinceId,
+        provinceName = provinceName,
+        wardId = wardId,
+        wardName = wardName,
         phone = phone,
         rating = rating,
         completedDeals = completedDeals,
@@ -44,26 +60,34 @@ data class UserSummary(
     val id: Long,
     val fullName: String,
     val avatarUrl: String? = null,
-    val universityShortName: String? = null,
+    val provinceId: Long? = null,
+    val provinceName: String? = null,
+    val wardId: Long? = null,
+    val wardName: String? = null,
     val phone: String? = null,
     val rating: Double? = null,
     val completedDeals: Int = 0,
-)
+) {
+    /** "Phường Ba Đình, Hà Nội"; rỗng khi người này chưa có khu vực (giao diện ẩn dòng khu vực). */
+    val locationLabel: String get() = locationLabelOf(wardName, provinceName)
+}
 
-/** Dữ liệu form đăng ký. */
+/** Dữ liệu form đăng ký. Tỉnh / Thành phố và Phường / Xã đều bắt buộc. */
 data class RegisterInput(
     val fullName: String,
     val email: String,
     val phone: String,
     val password: String,
-    val universityId: Long,
+    val provinceId: Long,
+    val wardId: Long,
 )
 
-/** Dữ liệu form sửa hồ sơ (ảnh đại diện đổi riêng bằng updateAvatar). */
+/** Dữ liệu form sửa hồ sơ (ảnh đại diện đổi riêng bằng updateAvatar). Tỉnh / Thành phố và Phường / Xã đều bắt buộc. */
 data class ProfileInput(
     val fullName: String,
     val phone: String,
-    val universityId: Long,
+    val provinceId: Long,
+    val wardId: Long,
     val dormArea: String?,
     val bio: String?,
 )

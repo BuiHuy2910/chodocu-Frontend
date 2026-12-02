@@ -161,7 +161,7 @@ private fun MyPostsContent(
                 state.products.isEmpty() -> EmptyView(
                     icon = Icons.Outlined.Inventory,
                     title = "Bạn chưa đăng tin nào",
-                    message = "Đăng món đồ bạn không dùng nữa để các bạn trong trường mua lại.",
+                    message = "Đăng món đồ bạn không dùng nữa để người quanh bạn mua lại.",
                     actionLabel = "Đăng tin đầu tiên",
                     actionIcon = Icons.Outlined.Add,
                     onAction = onCreatePost,

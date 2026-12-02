@@ -31,7 +31,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chodocu.app.core.formatVnd
 import com.chodocu.app.data.model.Category
 import com.chodocu.app.data.model.ProductCondition
-import com.chodocu.app.data.model.University
 import com.chodocu.app.di.appViewModel
 import com.chodocu.app.ui.components.AppTopBar
 import com.chodocu.app.ui.components.ConfirmDialog
@@ -57,7 +56,7 @@ fun PostEditorScreen(
     onSubmitted: (productId: Long) -> Unit,
     onOpenWallet: () -> Unit,
 ) {
-    val viewModel = appViewModel { handle -> PostEditorViewModel(products, catalog, uploads, wallet, handle) }
+    val viewModel = appViewModel { handle -> PostEditorViewModel(products, catalog, uploads, wallet, session, handle) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     // Lưu xong thì chuyển màn (đăng mới -> "Tin của tôi", sửa -> quay lại)
@@ -86,25 +85,23 @@ fun PostEditorScreen(
             onUrgentChange = viewModel::onUrgentChange,
             onDescriptionChange = viewModel::onDescriptionChange,
             onPassReasonChange = viewModel::onPassReasonChange,
+            onLocationChange = viewModel::onLocationChange,
+            onPickupSpotChange = viewModel::onPickupSpotChange,
         ),
         sheetActions = SheetActions(
             onCategorySelected = viewModel::onCategorySelected,
             onConditionSelected = viewModel::onConditionSelected,
-            onUniversitySelected = viewModel::onUniversitySelected,
-            onPickupSpotSelected = viewModel::onPickupSpotSelected,
         ),
     )
 }
 
-/** Bảng chọn đang mở (mỗi lúc chỉ một bảng). */
-internal enum class EditorSheet { CATEGORY, CONDITION, UNIVERSITY, PICKUP_SPOT }
+/** Bảng chọn đang mở (mỗi lúc chỉ một bảng). Khu vực có bảng chọn riêng bên trong LocationFields. */
+internal enum class EditorSheet { CATEGORY, CONDITION }
 
 /** Các hành động chọn giá trị từ bảng chọn. */
 internal data class SheetActions(
     val onCategorySelected: (Category) -> Unit,
     val onConditionSelected: (ProductCondition) -> Unit,
-    val onUniversitySelected: (University) -> Unit,
-    val onPickupSpotSelected: (String) -> Unit,
 )
 
 @Composable
@@ -130,7 +127,10 @@ private fun PostEditorContent(
         }
     }
     LaunchedEffect(state.validationAttempt) {
-        if (state.validationAttempt > 0) scrollState.animateScrollTo(0)
+        if (state.validationAttempt > 0) {
+            // Lỗi đầu tiên ở mục khu vực (cuối form) thì cuộn xuống đó; còn lại cuộn lên đầu (lỗi ở trên, hoặc khung nhắc nạp ví)
+            scrollState.animateScrollTo(if (state.errors.firstErrorInLocationSection) scrollState.maxValue else 0)
+        }
     }
 
     // Đang soạn dở mà thoát: hỏi lại để tránh mất nội dung
@@ -203,11 +203,7 @@ private fun PostEditorContent(
                 )
                 PostPriceSection(state = state, actions = actions)
                 PostDescriptionSection(state = state, actions = actions)
-                PostLocationSection(
-                    state = state,
-                    onUniversityClick = { openSheet = EditorSheet.UNIVERSITY },
-                    onPickupSpotClick = { openSheet = EditorSheet.PICKUP_SPOT },
-                )
+                PostLocationSection(state = state, actions = actions)
             }
         }
     }
@@ -230,7 +226,7 @@ private fun PostEditorContent(
     }
 }
 
-/** Các bảng chọn danh mục, tình trạng, trường, điểm giao dịch. */
+/** Các bảng chọn danh mục và tình trạng. */
 @Composable
 private fun EditorSheets(
     state: PostEditorUiState,
@@ -256,26 +252,6 @@ private fun EditorSheets(
             onSelect = actions.onConditionSelected,
             onDismiss = onDismiss,
             searchable = false,
-        )
-        EditorSheet.UNIVERSITY -> OptionPickerSheet(
-            title = "Chọn trường",
-            options = state.universities,
-            selected = state.university,
-            optionLabel = { it.name },
-            optionSupportingText = { it.shortName },
-            onSelect = actions.onUniversitySelected,
-            onDismiss = onDismiss,
-            searchable = true,
-        )
-        EditorSheet.PICKUP_SPOT -> OptionPickerSheet(
-            title = "Chọn điểm giao dịch",
-            options = state.meetupSpots,
-            selected = state.pickupSpot,
-            optionLabel = { it },
-            onSelect = actions.onPickupSpotSelected,
-            onDismiss = onDismiss,
-            headerNote = "Các điểm giao dịch an toàn của ${state.university?.name ?: "trường"}",
-            emptyText = "Trường này chưa có điểm giao dịch chuẩn.",
         )
         null -> Unit
     }

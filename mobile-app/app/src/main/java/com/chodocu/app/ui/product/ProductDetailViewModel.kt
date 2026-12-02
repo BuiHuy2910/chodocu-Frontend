@@ -3,6 +3,7 @@ package com.chodocu.app.ui.product
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.chodocu.app.core.Validators
 import com.chodocu.app.core.safeCall
 import com.chodocu.app.data.common.toUserMessage
 import com.chodocu.app.data.model.Order
@@ -10,7 +11,6 @@ import com.chodocu.app.data.model.OrderInput
 import com.chodocu.app.data.model.Product
 import com.chodocu.app.data.model.ProductStatus
 import com.chodocu.app.data.model.ReportReason
-import com.chodocu.app.data.repository.CatalogRepository
 import com.chodocu.app.data.repository.OrderRepository
 import com.chodocu.app.data.repository.ProductRepository
 import com.chodocu.app.data.session.SessionManager
@@ -23,13 +23,14 @@ import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 
 /**
- * Dữ liệu form đặt mua. Điểm hẹn và giờ hẹn để trống cho tới khi người mua tự chọn.
+ * Dữ liệu form đặt mua. Điểm hẹn và giờ hẹn để trống cho tới khi người mua tự nhập / chọn.
  * Không có cách thanh toán / phí: người mua trả trực tiếp cho người bán và không mất phí sàn.
  */
 data class OrderForm(
     /** Giá đề nghị, chỉ gồm chữ số. */
     val offeredPrice: String = "",
-    val meetupLocation: String? = null,
+    /** Điểm hẹn: văn bản người mua tự nhập (bắt buộc, tối đa [Validators.MEETUP_LOCATION_MAX] ký tự). */
+    val meetupLocation: String = "",
     val meetupTime: LocalDateTime? = null,
     val note: String = "",
     val priceError: String? = null,
@@ -44,8 +45,6 @@ data class ProductDetailUiState(
     val isLoading: Boolean = true,
     val errorMessage: String? = null,
     val currentUserId: Long? = null,
-    /** Các điểm hẹn chuẩn của trường đăng tin. */
-    val meetupSpots: List<String> = emptyList(),
     val isFavoriteBusy: Boolean = false,
     val isOwnerActionBusy: Boolean = false,
     /** Khác null = đang mở form đặt mua. */
@@ -64,7 +63,6 @@ data class ProductDetailUiState(
 class ProductDetailViewModel(
     private val products: ProductRepository,
     private val orders: OrderRepository,
-    private val catalog: CatalogRepository,
     session: SessionManager,
     handle: SavedStateHandle,
 ) : ViewModel() {
@@ -89,24 +87,13 @@ class ProductDetailViewModel(
         if (showLoading) _uiState.update { it.copy(isLoading = true, errorMessage = null) }
         viewModelScope.launch {
             safeCall { products.getProduct(productId) }
-                .onSuccess { product ->
-                    _uiState.update { it.copy(product = product, isLoading = false) }
-                    loadMeetupSpots(product)
-                }
+                .onSuccess { product -> _uiState.update { it.copy(product = product, isLoading = false) } }
                 .onFailure { error ->
                     _uiState.update {
                         if (it.product == null) it.copy(isLoading = false, errorMessage = error.toUserMessage())
                         else it.copy(isLoading = false, userMessage = error.toUserMessage())
                     }
                 }
-        }
-    }
-
-    private suspend fun loadMeetupSpots(product: Product) {
-        val universityId = product.universityId ?: return
-        safeCall { catalog.getUniversities() }.onSuccess { list ->
-            val spots = list.firstOrNull { it.id == universityId }?.meetupSpots.orEmpty()
-            _uiState.update { it.copy(meetupSpots = spots) }
         }
     }
 
@@ -158,7 +145,7 @@ class ProductDetailViewModel(
     fun openOrderForm() {
         val product = _uiState.value.product ?: return
         if (!_uiState.value.canOrder) return
-        // Giá đề nghị gợi ý bằng giá đăng (người mua sửa được); điểm hẹn, giờ hẹn để trống
+        // Giá đề nghị gợi ý bằng giá đăng (người mua sửa được); điểm hẹn, giờ hẹn để trống (điểm hẹn có chip gợi ý một chạm)
         val price = if (product.isFree) "0" else product.price.toString()
         _uiState.update { it.copy(orderForm = OrderForm(offeredPrice = price)) }
     }
@@ -171,7 +158,7 @@ class ProductDetailViewModel(
         updateForm { it.copy(offeredPrice = digits, priceError = null) }
     }
 
-    fun onMeetupLocationSelected(location: String) = updateForm { it.copy(meetupLocation = location, locationError = null) }
+    fun onMeetupLocationChange(location: String) = updateForm { it.copy(meetupLocation = location, locationError = null) }
 
     fun onMeetupTimeSelected(time: LocalDateTime) = updateForm { it.copy(meetupTime = time, timeError = null) }
 
@@ -185,7 +172,7 @@ class ProductDetailViewModel(
 
         val price = if (product.isFree) 0L else form.offeredPrice.toLongOrNull()
         val priceError = if (!product.isFree && (price == null || price <= 0L)) "Vui lòng nhập giá bạn muốn trả" else null
-        val locationError = if (form.meetupLocation == null) "Vui lòng chọn điểm hẹn" else null
+        val locationError = Validators.meetupLocation(form.meetupLocation)
         val time = form.meetupTime
         val timeError = when {
             time == null -> "Vui lòng chọn thời gian hẹn"
@@ -200,7 +187,7 @@ class ProductDetailViewModel(
         val input = OrderInput(
             productId = product.id,
             offeredPrice = price,
-            meetupLocation = form.meetupLocation.orEmpty(),
+            meetupLocation = form.meetupLocation.trim(),
             meetupTime = time,
             note = form.note.trim().ifEmpty { null },
         )

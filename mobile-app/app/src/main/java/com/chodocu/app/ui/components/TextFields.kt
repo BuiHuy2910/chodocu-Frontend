@@ -52,7 +52,7 @@ import com.chodocu.app.ui.theme.Radius
 import com.chodocu.app.ui.theme.Sizes
 import com.chodocu.app.ui.theme.Space
 
-/** Nhãn phía trên ô nhập. Trường bắt buộc có thêm dấu * màu đỏ. */
+/** Nhãn phía trên ô nhập. Ô bắt buộc có thêm dấu * màu đỏ. */
 @Composable
 fun FieldLabel(text: String, modifier: Modifier = Modifier, required: Boolean = false) {
     Row(modifier = modifier.padding(bottom = Space.xs)) {
@@ -287,7 +287,7 @@ private class ThousandsSeparatorTransformation : VisualTransformation {
 }
 
 /**
- * Ô chọn giá trị từ danh sách (trường, danh mục, điểm hẹn, ngày giờ...).
+ * Ô chọn giá trị từ danh sách (Tỉnh / Thành phố, Phường / Xã, danh mục, ngày giờ...).
  * Khi chưa chọn hiển thị [placeholder] màu xám — app KHÔNG tự chọn sẵn giá trị nào.
  */
 @Composable

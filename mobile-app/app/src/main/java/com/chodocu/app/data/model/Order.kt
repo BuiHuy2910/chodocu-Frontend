@@ -81,6 +81,7 @@ data class Order(
 data class OrderInput(
     val productId: Long,
     val offeredPrice: Long,
+    /** Địa điểm hẹn gặp: văn bản tự nhập, bắt buộc, tối đa 255 ký tự (xem Validators.meetupLocation). */
     val meetupLocation: String,
     val meetupTime: LocalDateTime,
     val note: String?,

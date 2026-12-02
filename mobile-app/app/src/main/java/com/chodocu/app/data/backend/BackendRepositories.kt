@@ -26,15 +26,16 @@ import com.chodocu.app.data.model.ProductQuery
 import com.chodocu.app.data.model.ProductSort
 import com.chodocu.app.data.model.ProductStatus
 import com.chodocu.app.data.model.ProfileInput
+import com.chodocu.app.data.model.Province
 import com.chodocu.app.data.model.RegisterInput
 import com.chodocu.app.data.model.ReportReason
 import com.chodocu.app.data.model.SendMessageInput
-import com.chodocu.app.data.model.University
 import com.chodocu.app.data.model.UploadFolder
 import com.chodocu.app.data.model.User
 import com.chodocu.app.data.model.WalletDeposit
 import com.chodocu.app.data.model.WalletSummary
 import com.chodocu.app.data.model.WalletTransaction
+import com.chodocu.app.data.model.Ward
 import com.chodocu.app.data.repository.AuthRepository
 import com.chodocu.app.data.repository.CatalogRepository
 import com.chodocu.app.data.repository.ChatRepository
@@ -47,7 +48,6 @@ import com.chodocu.app.data.repository.WalletRepository
 import com.chodocu.app.data.session.SessionManager
 import com.chodocu.app.data.supabase.SupabaseClient
 import com.chodocu.app.data.supabase.toCategory as toSupabaseCategory
-import com.chodocu.app.data.supabase.toUniversity as toSupabaseUniversity
 import com.chodocu.app.data.upload.ImageCompressor
 import com.google.gson.JsonObject
 import kotlinx.coroutines.sync.Mutex
@@ -97,7 +97,8 @@ private class BackendAuthRepository(
             "email" to input.email.trim(),
             "phone" to input.phone.trim(),
             "password" to input.password,
-            "universityId" to input.universityId,
+            "provinceId" to input.provinceId,
+            "wardId" to input.wardId,
         )
         return saveSession(client.callObject { register(body) })
     }
@@ -121,11 +122,18 @@ private class BackendAuthRepository(
         val body = client.body(
             "fullName" to input.fullName.trim(),
             "phone" to input.phone.trim(),
-            "universityId" to input.universityId,
+            "provinceId" to input.provinceId,
+            "wardId" to input.wardId,
             // Gửi chuỗi rỗng để xóa (backend coi trường vắng mặt là "giữ nguyên")
             "dormArea" to input.dormArea?.trim().orEmpty(),
             "bio" to input.bio?.trim().orEmpty(),
         )
+        return client.callObject { updateProfile(body) }.toUser().also(session::updateUser)
+    }
+
+    /** Chỉ gửi tỉnh + phường / xã: các trường hồ sơ khác vắng mặt nên backend giữ nguyên. */
+    override suspend fun updateLocation(provinceId: Long, wardId: Long): User {
+        val body = client.body("provinceId" to provinceId, "wardId" to wardId)
         return client.callObject { updateProfile(body) }.toUser().also(session::updateUser)
     }
 
@@ -151,24 +159,38 @@ private class BackendAuthRepository(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Danh mục, trường (lưu tạm trong bộ nhớ sau lần tải đầu, có fallback Supabase nếu backend chưa bật)
+// Danh mục, khu vực (lưu tạm trong bộ nhớ sau lần tải đầu; chỉ danh mục có fallback Supabase nếu backend chưa bật)
 // ---------------------------------------------------------------------------------------------
 private class BackendCatalogRepository(
     private val client: BackendClient,
     private val supabase: SupabaseClient,
 ) : CatalogRepository {
-    private val mutex = Mutex()
+    // Mỗi loại dữ liệu một khóa riêng: tải phường / xã chậm không làm các lời gọi khác phải chờ
+    private val categoriesMutex = Mutex()
+    private val provincesMutex = Mutex()
+    private val wardsMutex = Mutex()
     private var cachedCategories: List<Category>? = null
-    private var cachedUniversities: List<University>? = null
+    private var cachedProvinces: List<Province>? = null
 
-    override suspend fun getCategories(forceRefresh: Boolean): List<Category> = mutex.withLock {
+    /** Phường / xã đã tải, theo mã tỉnh (chỉ truy cập khi đang giữ [wardsMutex]). */
+    private val cachedWards = mutableMapOf<Long, List<Ward>>()
+
+    override suspend fun getCategories(forceRefresh: Boolean): List<Category> = categoriesMutex.withLock {
         cachedCategories?.takeUnless { forceRefresh }
             ?: tryFetchCategories().also { cachedCategories = it }
     }
 
-    override suspend fun getUniversities(forceRefresh: Boolean): List<University> = mutex.withLock {
-        cachedUniversities?.takeUnless { forceRefresh }
-            ?: tryFetchUniversities().also { cachedUniversities = it }
+    override suspend fun getProvinces(forceRefresh: Boolean): List<Province> = provincesMutex.withLock {
+        cachedProvinces?.takeUnless { forceRefresh }
+            // Danh sách rỗng (chưa có dữ liệu) không được lưu tạm: lần gọi sau sẽ tải lại thay vì kẹt ở danh sách rỗng
+            ?: client.callList { provinces() }.map { it.toProvince() }
+                .also { if (it.isNotEmpty()) cachedProvinces = it }
+    }
+
+    override suspend fun getWards(provinceId: Long, forceRefresh: Boolean): List<Ward> = wardsMutex.withLock {
+        cachedWards[provinceId]?.takeUnless { forceRefresh }
+            ?: client.callList { wards(provinceId) }.map { it.toWard() }
+                .also { if (it.isNotEmpty()) cachedWards[provinceId] = it }
     }
 
     private suspend fun tryFetchCategories(): List<Category> = try {
@@ -176,13 +198,6 @@ private class BackendCatalogRepository(
     } catch (e: Exception) {
         // Tự động dự phòng sang Supabase Cloud khi backend chưa bật hoặc máy thật không kết nối được 10.0.2.2
         supabase.fetchCategories().map { it.toSupabaseCategory() }
-    }
-
-    private suspend fun tryFetchUniversities(): List<University> = try {
-        client.callList { universities() }.map { it.toUniversity() }
-    } catch (e: Exception) {
-        // Tự động dự phòng sang Supabase Cloud khi backend chưa bật hoặc máy thật không kết nối được 10.0.2.2
-        supabase.fetchUniversities().map { it.toSupabaseUniversity() }
     }
 }
 
@@ -202,7 +217,8 @@ private class BackendProductRepository(private val client: BackendClient) : Prod
             searchProducts(
                 keyword = query.keyword.trim().ifEmpty { null },
                 categoryId = query.categoryId,
-                universityId = query.universityId,
+                provinceId = query.provinceId,
+                wardId = query.wardId,
                 page = page,
                 size = pageSize,
                 sortBy = sortBy,
@@ -255,9 +271,11 @@ private class BackendProductRepository(private val client: BackendClient) : Prod
         "condition" to condition.name,
         "conditionNote" to conditionNote?.trim()?.ifEmpty { null },
         "passReason" to passReason?.trim()?.ifEmpty { null },
-        "pickupSpot" to pickupSpot,
+        // Địa điểm giao dịch cụ thể là tùy chọn: để trống thì không gửi (backend lưu null)
+        "pickupSpot" to pickupSpot.trim().ifEmpty { null },
         "categoryId" to categoryId,
-        "universityId" to universityId,
+        "provinceId" to provinceId,
+        "wardId" to wardId,
         "imageUrls" to imageUrls,
     )
 }
@@ -271,7 +289,8 @@ private class BackendOrderRepository(private val client: BackendClient) : OrderR
         val body = client.body(
             "productId" to input.productId,
             "offeredPrice" to input.offeredPrice,
-            "meetupLocation" to input.meetupLocation,
+            // Địa điểm hẹn gặp là văn bản tự nhập (bắt buộc, tối đa 255 ký tự: backend kiểm tra lại)
+            "meetupLocation" to input.meetupLocation.trim(),
             "meetupTime" to input.meetupTime.toMeetupString(),
             "buyerNote" to input.note?.trim()?.ifEmpty { null },
             // Người mua luôn trả trực tiếp cho người bán (máy chủ coi thiếu trường này cũng là CASH)
@@ -321,7 +340,7 @@ private class BackendChatRepository(private val client: BackendClient) : ChatRep
             "content" to input.content.trim(),
             "imageUrl" to input.imageUrl,
             "offeredPrice" to input.offeredPrice,
-            "meetupLocation" to input.meetupLocation,
+            "meetupLocation" to input.meetupLocation?.trim()?.ifEmpty { null },
             "meetupTime" to input.meetupTime?.toMeetupString(),
         )
         return client.callObject { sendMessage(body) }.toChatMessage()
